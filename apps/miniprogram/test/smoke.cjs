@@ -278,6 +278,116 @@ test('new growth forms save only the entered measurement once, and history retai
   assert.equal(other.data.other[other.data.otherIndex].event, '其他');
 });
 
+test('exercise forms save the measurement and remark without overwriting old descriptions', async (t) => {
+  let definition;
+  const path = require.resolve('../dist/components/record-form/index.js');
+  const originalComponent = global.Component;
+  const originalWx = global.wx;
+  global.Component = (value) => { definition = value; };
+  global.wx = { ...originalWx, showToast() {} };
+  t.after(() => { global.Component = originalComponent; global.wx = originalWx; });
+  delete require.cache[path];
+  require(path);
+
+  const babyId = 'exercise-sample';
+  selectBaby(babyId);
+  const lib = require('../dist/lib/api.js');
+  const fixture = { babyId, eventType: '运动', eventTime: '2026-01-10T00:00:00.000Z',
+    exerciseTypes: ['抬头'], amount: '4', unit: '秒', description: '旧描述', remark: '旧备注' };
+  const writes = [];
+  t.mock.method(lib, 'babyContext', async () => ({ baby: { id: babyId } }));
+  t.mock.method(lib, 'api', async (url, method, data) => {
+    if (url === '/exercise-configs') return [{ id: 1, name: '抬头', defaultAmount: '3', defaultUnit: '秒' }];
+    if (url === '/activities/5' && !method) return fixture;
+    writes.push({ url, method, data });
+  });
+  const mount = (entry, recordId = 0) => ({
+    ...definition.methods,
+    data: { ...structuredClone(definition.data), entry, recordId, embedded: true },
+    setData(patch) { Object.assign(this.data, patch); },
+    triggerEvent() {},
+  });
+
+  const create = mount('exercise');
+  await create.initialize();
+  create.toggleItem({ currentTarget: { dataset: { key: 'exerciseTypes', value: '抬头' } } });
+  create.setData({ remark: ' 新增备注 ' });
+  await create.submit();
+  assert.deepEqual(writes[0], { url: '/activities', method: 'POST', data: {
+    babyId, eventType: '运动', eventTime: new Date(create.data.date + 'T' + create.data.time + ':00').toISOString(),
+    exerciseTypes: ['抬头'], amount: '3', unit: '秒', remark: '新增备注',
+  } });
+
+  const edit = mount('activity', 5);
+  await edit.initialize();
+  edit.setData({ amount: '6', remark: '修改备注' });
+  await edit.submit();
+  assert.deepEqual(writes[1], { url: '/activities/5', method: 'PATCH', data: {
+    eventType: '运动', eventTime: fixture.eventTime, exerciseTypes: ['抬头'], amount: '6', unit: '秒', remark: '修改备注',
+  } });
+
+  const bath = mount('bath');
+  await bath.initialize();
+  bath.setData({ description: '洗澡描述' });
+  await bath.submit();
+  assert.equal(writes[2].data.description, '洗澡描述');
+});
+
+test('allergy recording offers only untested foods and keeps the original food when editing', async (t) => {
+  let definition;
+  const path = require.resolve('../dist/components/record-form/index.js');
+  const originalComponent = global.Component;
+  global.Component = (value) => { definition = value; };
+  t.after(() => { global.Component = originalComponent; });
+  delete require.cache[path];
+  require(path);
+
+  const babyId = 'allergy-sample';
+  selectBaby(babyId);
+  const lib = require('../dist/lib/api.js');
+  const foods = ['南瓜', '花生', '牛奶', '鸡蛋'].map((name, index) => ({ id: index + 1, name }));
+  const originalFood = { id: 5, name: '玉米', isActive: false };
+  const summary = { allergic: [{ foodId: 2 }], possible: [{ foodId: 3 }], notAllergic: [{ foodId: 4 }, { foodId: 5 }] };
+  t.mock.method(lib, 'babyContext', async () => ({ baby: { id: babyId } }));
+  t.mock.method(lib, 'api', async (url, method, data) => {
+    if (url === '/foods') return foods;
+    if (url === '/dashboard') {
+      assert.deepEqual(data, { babyId });
+      return { foodAllergySummary: summary };
+    }
+    if (url === '/food-allergies/9') return {
+      babyId, food: originalFood, foodId: originalFood.id, exposureTime: '2026-01-10T00:00:00.000Z',
+    };
+    assert.fail('unexpected request ' + url);
+  });
+  const mount = (recordId = 0) => ({
+    ...definition.methods,
+    data: { ...structuredClone(definition.data), entry: 'foodAllergy', recordId, embedded: true },
+    setData(patch) { Object.assign(this.data, patch); },
+  });
+
+  const create = mount();
+  await create.initialize();
+  assert.equal(create.data.error, '');
+  assert.deepEqual(create.data.foodOptions, ['选择辅食', '南瓜']);
+  assert.equal(create.data.foodId, 0);
+  create.chooseFood({ detail: { value: '1' } });
+  assert.equal(create.data.foodId, 1);
+  assert.equal(create.data.foodName, '南瓜');
+
+  const edit = mount(9);
+  await edit.initialize();
+  assert.equal(edit.data.error, '');
+  assert.deepEqual(edit.data.foodOptions, ['选择辅食', '南瓜', '玉米']);
+  assert.equal(edit.data.foodId, originalFood.id);
+  assert.equal(edit.data.foodOptions[edit.data.foodPickerIndex], originalFood.name);
+
+  summary.notAllergic.push({ foodId: 1 });
+  await create.initialize();
+  assert.deepEqual(create.data.foods, []);
+  assert.equal(create.data.foodId, 0);
+});
+
 test('only an accepted grant subscribes the tapped item for the selected baby', async (t) => {
   const path = require.resolve('../dist/pages/opened-items/index.js');
   delete require.cache[path];

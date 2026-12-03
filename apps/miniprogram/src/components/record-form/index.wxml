@@ -16,6 +16,7 @@
     <button class="backButton" aria-label="返回" disabled="{{busy}}" bindtap="back"><view class="backChevron"></view></button>
     <view class="heading">{{title}}</view>
   </view>
+  <template wx:if="{{ready && kind !== 'sleep' && kind !== 'temperature'}}" is="recordTime" data="{{label:'时间', date, time, today, quickTime:true, timePresets}}" />
   <view class="panel formPanel" wx:if="{{parent === 'other'}}">
     <view class="formLabel">记录类型</view>
     <view class="optionGrid fourOptions">
@@ -27,8 +28,6 @@
   <button wx:if="{{error}}" class="error" bindtap="retry">{{error}} · 点击重试</button>
   <view class="empty" wx:elif="{{!ready}}">正在加载表单…</view>
   <block wx:if="{{ready}}">
-    <template wx:if="{{kind === 'feeding' || kind === 'diaper'}}" is="recordTime" data="{{label:'时间', date, time, today, quickTime:true, timePresets}}" />
-
     <view class="panel formPanel" wx:if="{{kind === 'feeding' || kind === 'diaper' || kind === 'sleep'}}">
       <view class="formLabel">{{kind === 'sleep' ? '睡眠类型' : '类型'}}</view>
       <view wx:if="{{kind === 'feeding'}}" class="optionGrid">
@@ -107,11 +106,10 @@
       </view>
       <view class="panel formPanel" wx:if="{{kind === 'activity'}}">
         <view class="formLabel">{{eventType}}</view>
-        <view wx:if="{{eventType === '运动'}}">
-          <view class="optionGrid twoOptions dictionaryOptions"><button wx:for="{{exerciseChoices}}" wx:key="id" class="{{item.selected ? 'chosen' : ''}}" data-key="exerciseTypes" data-value="{{item.name}}" bindtap="toggleItem">{{item.emoji}} {{item.name}}</button></view>
-          <view class="row field"><input type="digit" data-key="amount" value="{{amount}}" placeholder="数量" bindinput="field" /><text>{{unit}}</text></view>
+        <view wx:if="{{eventType === '运动'}}" class="optionGrid twoOptions dictionaryOptions">
+          <button wx:for="{{exerciseChoices}}" wx:key="id" class="{{item.selected ? 'chosen' : ''}}" data-key="exerciseTypes" data-value="{{item.name}}" bindtap="toggleItem">{{item.emoji}} {{item.name}}</button>
         </view>
-        <view class="field"><text class="fieldTitle">描述</text><input data-key="description" value="{{description}}" bindinput="field" /></view>
+        <view wx:else class="field"><text class="fieldTitle">描述</text><input data-key="description" value="{{description}}" bindinput="field" /></view>
       </view>
       <view class="panel formPanel" wx:if="{{kind === 'growth'}}">
         <view wx:if="{{metric !== 'weight'}}"><text class="formLabel">身高（cm）</text><input type="digit" data-key="height" value="{{height}}" placeholder="输入本次测量的身高" bindinput="field" /></view>
@@ -119,9 +117,21 @@
         <view class="field" wx:if="{{recordId}}"><text class="formLabel">头围（cm）</text><input type="digit" data-key="headCircumference" value="{{headCircumference}}" bindinput="field" /></view>
       </view>
       <view class="panel formPanel" wx:if="{{kind === 'foodAllergy'}}">
-        <view class="formLabel">辅食排敏</view><picker range="{{foodOptions}}" bindchange="chooseFood">{{foodName || '选择辅食'}}</picker>
+        <view class="formLabel">辅食排敏</view>
+        <picker wx:if="{{foods.length}}" range="{{foodOptions}}" value="{{foodPickerIndex}}" bindchange="chooseFood">{{foodName || '选择辅食'}}</picker>
+        <view wx:else class="muted">暂无待排敏的辅食</view>
       </view>
-      <template wx:if="{{kind !== 'feeding' && kind !== 'diaper'}}" is="recordTime" data="{{label:kind === 'temperature' ? '测量时间' : kind === 'sleep' ? '开始时间' : '时间', date, time, today, quickTime:kind !== 'sleep', timePresets}}" />
+      <template wx:if="{{kind === 'temperature' || kind === 'sleep'}}" is="recordTime" data="{{label:kind === 'temperature' ? '测量时间' : '开始时间', date, time, today, quickTime:kind === 'temperature', timePresets}}" />
+      <view class="panel formPanel exerciseMeasurement" wx:if="{{kind === 'activity' && eventType === '运动'}}">
+        <view>
+          <view class="inputCaption">数量</view>
+          <input type="digit" data-key="amount" value="{{amount}}" placeholder="输入数量" bindinput="field" />
+        </view>
+        <view>
+          <view class="inputCaption">单位</view>
+          <view class="exerciseUnit {{unit ? '' : 'muted'}}">{{unit || '选择运动后显示'}}</view>
+        </view>
+      </view>
       <view class="panel formPanel" wx:if="{{kind === 'sleep' && sleepMode === 'custom'}}">
         <view class="row"><text class="formLabel">结束时间</text></view>
         <view class="recordDateTime">
@@ -144,7 +154,7 @@
       <view class="panel formPanel" wx:if="{{kind !== 'temperature' || recordId}}">
         <view class="formLabel">备注</view><textarea data-key="remark" value="{{remark}}" placeholder="选填" bindinput="field" />
       </view>
-      <button class="saveRecord" loading="{{busy && !saved}}" disabled="{{busy || (kind === 'growth' && !height && !weight && !headCircumference)}}" bindtap="submit">{{kind === 'temperature' ? '保存体温记录' : '保存记录'}}</button>
+      <button class="saveRecord" loading="{{busy && !saved}}" disabled="{{busy || (kind === 'growth' && !height && !weight && !headCircumference) || (kind === 'foodAllergy' && !foods.length)}}" bindtap="submit">{{kind === 'temperature' ? '保存体温记录' : '保存记录'}}</button>
     </block>
   </block>
   <button wx:if="{{embedded}}" class="cancelRecord" disabled="{{busy}}" bindtap="cancel">取消</button>

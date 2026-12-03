@@ -2,7 +2,7 @@ import {
   ALLERGY_CONCLUSION_LABELS, ALLERGY_SYMPTOMS, DIAPER_TYPE_LABELS, FEEDING_TYPE_LABELS, OBSERVATION_STATE_LABELS,
   SLEEP_TYPE_LABELS, componentsForFeeding, exerciseDefaults, feedingTypeForComponents, scoreAllergyObservations,
   type FoodAllergyObservations, type FoodAllergySymptom, type ObservationState, type AllergyConclusion, type FeedingComponent,
-  type FoodVo, type TemperatureVo, type ExerciseConfigVo, type SupplementConfigVo, type SleepVo, type PaginatedResult,
+  type DashboardData, type FoodVo, type TemperatureVo, type ExerciseConfigVo, type SupplementConfigVo, type SleepVo, type PaginatedResult,
 } from '@baby-record/shared';
 import { api, babyContext, explain, isCurrentBaby, report } from '../../lib/api';
 import { confirm, dateString, dateTime, timeString } from '../../lib/format';
@@ -60,7 +60,7 @@ Component({
     feedingComponents: ['BREAST_MILK'] as FeedingComponent[], componentLabels: labelOptions(FEEDING_TYPE_LABELS).filter((item) => item.value !== 'MIXED'),
     amountMl: '120', durationMinutes: '', temperature: '36.5', degrees: 36, decimal: 5, remark: '', height: '', weight: '', headCircumference: '',
     originalFoodId: 0,
-    foodIds: [] as number[], foods: [] as FoodVo[], foodOptions: [] as string[], foodId: 0, foodName: '',
+    foodIds: [] as number[], foods: [] as FoodVo[], foodOptions: [] as string[], foodId: 0, foodName: '', foodPickerIndex: 0,
     includeSupplements: false, supplementIds: [] as number[], supplements: [] as SupplementConfigVo[], name: '',
     amount: '', unit: '', eventType: '运动', metric: '',
     description: '', exercises: [] as ExerciseConfigVo[], exerciseTypes: [] as string[],
@@ -108,6 +108,8 @@ Component({
       kind, ready: false, error: '', today: dateString(now), date: dateString(now), time: timeString(now),
       typeOptions: kind === 'sleep' ? labelOptions(SLEEP_TYPE_LABELS) : kind === 'diaper' ? labelOptions(DIAPER_TYPE_LABELS) : [],
       type: kind === 'sleep' ? sleepTypeFor(now) : kind === 'diaper' ? 'BOTH' : '',
+      ...(kind === 'foodAllergy' && { foodId: 0, originalFoodId: 0, foodName: '', foodPickerIndex: 0,
+        observations: blankObservations(), finalConclusion: '' }),
     });
     const option = recordOptions.find((item) => item.type === this.data.entry);
     const label = option?.event || option?.metric ? option.label : definition.label;
@@ -115,21 +117,29 @@ Component({
     try {
       const baby = (await babyContext())?.baby;
       if (!baby) return;
-      const [record, foods, supplements, exercises, sleeps, latestTemperature] = await Promise.all([
+      const [record, activeFoods, supplements, exercises, sleeps, latestTemperature, dashboard] = await Promise.all([
         id ? api<RecordValue>(definition.path + '/' + id) : Promise.resolve(null),
         kind === 'feeding' || kind === 'foodAllergy' ? api<FoodVo[]>('/foods') : Promise.resolve([]),
         kind === 'feeding' || kind === 'supplement' ? api<SupplementConfigVo[]>('/supplement-configs') : Promise.resolve([]),
         kind === 'activity' && (id || this.data.eventType === '运动') ? api<ExerciseConfigVo[]>('/exercise-configs') : Promise.resolve([]),
         kind === 'sleep' && !id ? api<PaginatedResult<SleepVo>>('/sleeps', 'GET', { babyId: baby.id, ongoing: true, pageSize: 1 }) : Promise.resolve(null),
         kind === 'temperature' && !id ? api<TemperatureVo | null>('/temperatures/latest', 'GET', { babyId: baby.id }) : Promise.resolve(null),
+        kind === 'foodAllergy' ? api<Pick<DashboardData, 'foodAllergySummary'>>('/dashboard', 'GET', { babyId: baby.id }) : Promise.resolve(null),
       ]);
       if (record && record.babyId !== baby.id) throw new Error('请切换到该记录所属的宝宝');
+      let foods = activeFoods;
+      if (dashboard) {
+        const { allergic, possible, notAllergic } = dashboard.foodAllergySummary;
+        const testedFoodIds = new Set([...allergic, ...possible, ...notAllergic].map((item) => item.foodId));
+        foods = activeFoods.filter((food) => !testedFoodIds.has(food.id));
+      }
       for (const food of record?.foods ?? (record?.food ? [record.food] : [])) {
         if (!foods.some((item) => item.id === food.id)) foods.push(food);
       }
       const existingExerciseTypes = record?.exerciseTypes ?? [];
       this.setData({
-        babyId: baby.id, foods, foodOptions: foods.map((item) => (item.emoji ? item.emoji + ' ' : '') + item.name),
+        babyId: baby.id, foods,
+        foodOptions: ['选择辅食', ...foods.map((item) => (item.emoji ? item.emoji + ' ' : '') + item.name)],
         supplements,
         exercises: [...exercises, ...existingExerciseTypes.filter((name) => !exercises.some((item) => item.name === name))
           .map((name, index) => ({ id: -index - 1, name, emoji: null, isActive: false, updatedTime: '', createdTime: '',
@@ -171,6 +181,7 @@ Component({
       ...(kind === 'activity' && { exerciseTypes: record.exerciseTypes ?? [] }),
       ...(kind === 'foodAllergy' && {
         foodId: record.foodId ?? 0, originalFoodId: record.foodId ?? 0, foodName: record.food?.name ?? '',
+        foodPickerIndex: this.data.foods.findIndex((food) => food.id === record.foodId) + 1,
         observations: record.observations ?? blankObservations(),
       }),
     });
@@ -236,8 +247,9 @@ Component({
     this.updateOptions();
   },
   chooseFood(event: WxInput) {
-    const food = this.data.foods[Number(event.detail.value)];
-    if (food) this.setData({ foodId: food.id, foodName: food.name });
+    const index = Number(event.detail.value);
+    const food = this.data.foods[index - 1];
+    this.setData({ foodPickerIndex: food ? index : 0, foodId: food?.id ?? 0, foodName: food?.name ?? '' });
   },
   chooseSupplement(event: WxEvent) {
     const supplement = this.data.supplements[Number(event.currentTarget.dataset.index)];
@@ -297,10 +309,12 @@ Component({
         if (!d.name) throw new Error('请先选择补剂');
         Object.assign(payload, { name: d.name, amount: d.amount.trim(), unit: d.unit.trim() });
       } else if (d.kind === 'activity') {
-        Object.assign(payload, { eventType: d.eventType, description: d.description.trim() });
+        payload.eventType = d.eventType;
         if (d.eventType === '运动') {
           if (!d.exerciseTypes.length || !d.amount || !d.unit) throw new Error('请选择运动并填写有效数量');
           Object.assign(payload, { exerciseTypes: d.exerciseTypes, amount: d.amount, unit: d.unit });
+        } else {
+          payload.description = d.description.trim();
         }
       } else if (d.kind === 'growth') {
         if (!d.height && !d.weight && !d.headCircumference) throw new Error('请填写至少一项成长数据');

@@ -8,6 +8,8 @@
 .inputCaption { color: var(--muted); font-size: calc(var(--font, 30rpx) - 7rpx); margin: 6rpx 0; }
 .recordDateTime { display: grid; grid-template-columns: 3fr 2fr; gap: 22rpx; }
 .recordDateTime picker { background: #fff; color: #17171a; font-variant-numeric: tabular-nums; }
+.exerciseMeasurement { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22rpx; }
+.exerciseUnit { box-sizing: border-box; display: flex; align-items: center; min-height: 76rpx; padding: 18rpx 22rpx; background: var(--input); border-radius: 24rpx; }
 .timePresets { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12rpx; margin-top: 14rpx; }
 .timePresets button { width: 100%; padding: 20rpx 0; background: #f2f2f7; color: #44444a; font-size: calc(var(--font, 30rpx) - 9rpx); border-radius: 22rpx; white-space: nowrap; }
 .optionGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14rpx; }
