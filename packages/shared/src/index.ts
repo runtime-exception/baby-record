@@ -323,6 +323,7 @@ export interface StatusCard {
 }
 
 export interface DashboardData {
+  expiredItemCount?: number;
   feeding: StatusCard;
   diaper: StatusCard;
   sleep: StatusCard;

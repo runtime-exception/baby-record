@@ -14,7 +14,8 @@ const origin = 'http://127.0.0.1:' + port;
 const server = spawn(process.execPath, ['--require', './test/wechat-fixture.cjs', './dist/main.js'], {
   env: { ...process.env, NODE_ENV: 'test', APP_PORT: String(port), API_PREFIX: 'api/v1',
     DATABASE_URL: connection, DATABASE_HOST: '127.0.0.1', DATABASE_NAME: 'postgres', DATABASE_USERNAME: 'test',
-    DATABASE_PASSWORD: 'test', BABY_RECORD_COOKIE_SECURE: 'false', WECHAT_APP_ID: 'fixture-app', WECHAT_APP_SECRET: 'fixture-secret' },
+    DATABASE_PASSWORD: 'test', BABY_RECORD_COOKIE_SECURE: 'false', WECHAT_APP_ID: 'fixture-app', WECHAT_APP_SECRET: 'fixture-secret',
+    WECHAT_EXPIRY_TEMPLATE_ID: 'fixture-expiry', WECHAT_EXPIRY_NAME_KEY: 'thing3', WECHAT_EXPIRY_TIME_KEY: 'time7', WECHAT_ENV_VERSION: 'trial' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverLog = '';
@@ -93,6 +94,81 @@ async function main() {
   assert.equal((await okay('/babies', otherAuth)).length, 1);
   await blocked('/babies/' + baby.id, otherAuth);
 
+  const itemScope = { ...dadAuth, scope: baby.id };
+  const otherScope = { ...otherAuth, scope: otherBaby.id };
+  const opened = { name: '奶粉', openedAt: '2024-01-31T08:30:00+08:00', shelfLife: 1, unit: 'month' };
+  const grant = { templateId: 'fixture-expiry' };
+  assert.deepEqual(await okay('/opened-items', itemScope), { items: [], templateId: grant.templateId });
+  await blocked('/opened-items', { ...itemScope, body: { ...opened, shelfLife: 0 } });
+  await blocked('/opened-items', { ...itemScope, body: { ...opened, openedAt: '2050-01-01T00:00:00Z' } });
+  const item = await okay('/opened-items', { ...itemScope, body: opened });
+  const itemPath = '/opened-items/' + item.id;
+  assert.equal(item.expiresAt, '2024-02-29T00:30:00.000Z');
+  assert.equal((await okay('/dashboard?babyId=' + baby.id, dadAuth)).expiredItemCount, 1);
+  await blocked(itemPath, { ...otherScope, method: 'PATCH', body: opened });
+  await blocked(itemPath, { ...otherScope, method: 'DELETE' });
+  await blocked(itemPath + '/subscribe', { ...otherScope, body: grant });
+  await blocked(itemPath + '/subscribe', { ...itemScope, body: { templateId: 'unknown' } });
+  await Promise.all([1, 2].map(() => okay(itemPath + '/subscribe', { ...itemScope, body: grant })));
+  const subscription = { itemId_accountId: { itemId: item.id, accountId: dad.accountId } };
+  async function waitStatus(where, status, timeout = 5000) {
+    const until = Date.now() + timeout;
+    while (Date.now() < until) {
+      if ((await prisma.expirySubscription.findUnique({ where }))?.status === status) return;
+      await delay(100);
+    }
+    assert.equal((await prisma.expirySubscription.findUnique({ where }))?.status, status);
+  }
+  await waitStatus(subscription, 'SENT');
+  await okay(itemPath + '/subscribe', { ...itemScope, body: grant });
+  assert.equal((await prisma.expirySubscription.findUnique({ where: subscription })).attempts, 1);
+  // An edited future deadline needs a fresh grant after the previous reminder was sent.
+  const future = { name: '核桃油', openedAt: new Date().toISOString(), shelfLife: 1, unit: 'day' };
+  await okay(itemPath, { ...itemScope, method: 'PATCH', body: future });
+  assert.equal((await okay('/opened-items', itemScope)).items[0].notification, 'NONE');
+  assert.equal((await okay('/dashboard?babyId=' + baby.id, dadAuth)).expiredItemCount, 0);
+  await okay(itemPath + '/subscribe', { ...itemScope, body: grant });
+  assert.equal((await prisma.expirySubscription.findUnique({ where: subscription })).status, 'PENDING');
+  // Move the deadline past while already subscribed. Delivery must happen on the timer without another client request.
+  await okay(itemPath, { ...itemScope, method: 'PATCH', body: { ...opened, name: '核桃油', unit: 'hour' } });
+  await waitStatus(subscription, 'SENT', 70000);
+  assert.equal((await okay('/opened-items', itemScope)).items[0].notification, 'SENT');
+  await okay(itemPath, { ...itemScope, method: 'DELETE' });
+  assert.equal(await prisma.expirySubscription.count({ where: { itemId: item.id } }), 0);
+
+  for (const [name, expected] of [['限流测试', 'RETRYING'], ['授权失效测试', 'FAILED'], ['响应丢失测试', 'UNKNOWN']]) {
+    const failureItem = await okay('/opened-items', { ...itemScope, body: { ...opened, name } });
+    const path = '/opened-items/' + failureItem.id;
+    const where = { itemId_accountId: { itemId: failureItem.id, accountId: dad.accountId } };
+    await okay(path + '/subscribe', { ...itemScope, body: grant });
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if ((await prisma.expirySubscription.findUnique({ where }))?.attempts === 1) break;
+      await delay(100);
+    }
+    assert.equal((await okay('/opened-items', itemScope)).items[0].notification, expected);
+    const { ExpiryNotifier } = require('../dist/modules/opened-items/expiry-notifier');
+    const values = { 'auth.wechatAppId': 'fixture-app', 'auth.wechatAppSecret': 'fixture-secret',
+      WECHAT_EXPIRY_TEMPLATE_ID: grant.templateId };
+    let sends = 0;
+    const worker = () => new ExpiryNotifier(prisma, { get: (key) => values[key] }, {
+      sendSubscription: async () => { sends++; return 0; },
+    });
+    await worker().drain();
+    assert.equal(sends, 0);
+    if (expected === 'RETRYING') {
+      const sub = await prisma.expirySubscription.findUnique({ where });
+      assert.ok(sub.retryAt > new Date());
+      // Advance the retry deadline in this isolated schema and wake two workers.
+      await prisma.expirySubscription.update({ where, data: { retryAt: new Date(0) } });
+      await Promise.all([worker().drain(), worker().drain()]);
+      assert.equal(sends, 1);
+    } else {
+      await okay(path + '/subscribe', { ...itemScope, body: grant });
+    }
+    await waitStatus(where, 'SENT');
+    await okay(path, { ...itemScope, method: 'DELETE' });
+  }
+
   const [startResult, createResult] = await Promise.all([
     send('/sleeps/start', { ...dadAuth, body: { babyId: baby.id } }),
     send('/sleeps', { ...dadAuth, body: { babyId: baby.id, startTime: new Date().toISOString() } }),
@@ -170,8 +246,12 @@ async function main() {
   await okay('/family/' + otherBaby.id + '/members/' + mom.accountId, { ...otherAuth, method: 'PATCH', body: { status: 'APPROVED' } });
   const identities = await okay('/babies', momAuth);
   assert.deepEqual(identities.map((item) => item.membership.role), ['MOM', 'GRANDMA_P']);
+  const sharedItem = await okay('/opened-items', { ...itemScope, body: future });
+  await okay('/opened-items/' + sharedItem.id + '/subscribe', { ...momAuth, scope: baby.id, body: grant });
+  assert.equal((await okay('/opened-items', itemScope)).items[0].notification, 'NONE');
   await okay(memberPath, { ...dadAuth, method: 'DELETE' });
   await blocked('/feedings/' + record.id, momAuth);
+  assert.equal(await prisma.expirySubscription.count({ where: { itemId: sharedItem.id } }), 0);
   await blocked('/' + avatar.avatar, momAuth);
   await blocked('/foods', { ...momAuth, scope: baby.id });
   await okay('/family/applications', { ...otherAuth, body: { ...application, role: 'DAD' } });
@@ -209,7 +289,7 @@ async function main() {
   await blocked('/auth/web/confirm', { ...momAuth, body: pendingScene });
   await okay('/auth/logout', { ...momAuth, method: 'POST' });
   assert.equal((await send('/babies', momAuth)).response.status, 401);
-  console.log('PASS migration, three accounts, isolated data, creator attribution, approval/rejection/removal, protected avatar, claim contention, Web login and login replay');
+  console.log('PASS expiry scheduling, duplicate grants, retries, uncertain delivery, migration, three accounts, isolated data, creator attribution, approval/rejection/removal, protected avatar, claim contention, Web login and login replay');
 }
 
 main().catch((error) => {

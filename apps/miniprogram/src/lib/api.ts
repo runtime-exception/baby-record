@@ -55,7 +55,7 @@ export function report(error: unknown) {
   wx.showToast({ title: explain(error), icon: 'none' });
 }
 
-export function api<T>(path: string, method: Method = 'GET', data?: object, scope = babyId): Promise<T> {
+export function api<T>(path: string, method: Method = 'GET', data?: object, scope = babyId, expiryBaby?: string): Promise<T> {
   const session = sessionRevision;
   const selected = scopeRevision;
   return new Promise((resolve, reject) => wx.request<ApiResponse<T>>({
@@ -66,7 +66,7 @@ export function api<T>(path: string, method: Method = 'GET', data?: object, scop
       if (res.statusCode === 401 && path !== '/auth/wechat' && path !== '/auth/status') {
         clearSession();
         const redirect = path.startsWith('/auth/web/') && 'scene' in (data ?? {})
-          ? '?scene=' + encodeURIComponent((data as { scene: string }).scene) : '';
+          ? '?scene=' + encodeURIComponent((data as { scene: string }).scene) : expiryLoginQuery(expiryBaby);
         wx.reLaunch({ url: '/pages/login/index' + redirect });
       }
       if (res.data?.code === 0) resolve(res.data.data);
@@ -87,12 +87,16 @@ export async function login() {
   wx.setStorageSync(tokenKey, token);
 }
 
-export async function babyContext(requireBaby = true, loginScene?: string) {
+function expiryLoginQuery(id?: string) {
+  return id && /^[a-f0-9]{16}$/.test(id) ? '?expiryBaby=' + id : '';
+}
+
+export async function babyContext(requireBaby = true, loginScene?: string, expiryBaby?: string) {
   if (!token) {
-    wx.reLaunch({ url: '/pages/login/index' + (loginScene ? '?scene=' + encodeURIComponent(loginScene) : '') });
+    wx.reLaunch({ url: '/pages/login/index' + (loginScene ? '?scene=' + encodeURIComponent(loginScene) : expiryLoginQuery(expiryBaby)) });
     return null;
   }
-  const list = await api<MemberBaby[]>('/babies');
+  const list = await api<MemberBaby[]>('/babies', 'GET', undefined, babyId, expiryBaby);
   const baby = list.find((item) => String(item.id) === babyId) ?? list[0] ?? null;
   selectBaby(baby?.id);
   if (!baby && requireBaby) wx.reLaunch({ url: '/pages/onboarding/index' });

@@ -13,6 +13,9 @@
         <view wx:if="{{growth}}" class="subtitle">{{growth}}</view>
       </view>
     </view>
+    <button wx:if="{{summary.expiredItemCount > 0}}" class="panel homeLink" bindtap="openExpiry">
+      <text class="linkIcon">⏰</text><view class="linkBody"><view class="linkTitle">{{summary.expiredItemCount}} 件开封物品已到期</view></view><text class="linkChevron">›</text>
+    </button>
     <view wx:for="{{cards}}" wx:key="kind" class="panel dashboardCard {{item.kind}}">
       <view class="row dashboardCardHeader">
         <view class="muted"><text class="dashboardIcon">{{item.icon}}</text>{{item.label}}</view>

@@ -158,6 +158,7 @@ Page({
       }
     } finally { if (request === this.active) this.setData({ loading: false }); }
   },
+  openExpiry() { wx.navigateTo({ url: '/pages/opened-items/index' }); },
   async openSwitcher() {
     const { list, switcherOpen } = this.data;
     if (!list.length || switcherOpen) return;

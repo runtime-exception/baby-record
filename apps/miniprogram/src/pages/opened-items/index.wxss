@@ -1,0 +1,9 @@
+.listHead { margin: 16rpx 0 24rpx; }
+.itemName { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.field { margin: 20rpx 0 8rpx; }
+.picks { justify-content: flex-start; gap: 20rpx; }
+.picks input { flex: 1; min-width: 0; }
+.picks picker { background: var(--input); border-radius: 14rpx; padding: 14rpx 20rpx; }
+.actions { justify-content: flex-end; flex-wrap: wrap; gap: 20rpx; margin-top: 20rpx; }
+.actions .caption { margin-right: auto; }
+.overdue { color: #cb451f; font-weight: 600; }

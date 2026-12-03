@@ -32,7 +32,7 @@ export class DashboardService {
 
   async overview(babyId: string) {
     const now = new Date();
-    const [baby, lastFeeding, lastMilkFeeding, lastDiaper, lastSleep, latestTemperature, latestHeight, latestWeight, allergyRecords] = await Promise.all([
+    const [baby, lastFeeding, lastMilkFeeding, lastDiaper, lastSleep, latestTemperature, latestHeight, latestWeight, allergyRecords, expiredItemCount] = await Promise.all([
       this.prisma.baby.findUnique({ where: { id: babyId }, select: { birthday: true } }),
       this.prisma.feeding.findFirst({
         where: { babyId, feedingTime: { lte: now } },
@@ -66,6 +66,7 @@ export class DashboardService {
         orderBy: [{ exposureTime: 'desc' }, { id: 'desc' }],
         include: { food: true },
       }),
+      this.prisma.openedItem.count({ where: { babyId, expiresAt: { lte: now } } }),
     ]);
 
     if (!baby) throw new BusinessException(ErrorCode.BABY_NOT_FOUND);
@@ -74,6 +75,7 @@ export class DashboardService {
     const feedingGuide = this.feedingGuides.findByAgeMonths(ageMonths);
 
     return {
+      expiredItemCount,
       feeding: this.card(lastFeeding?.feedingTime),
       diaper: this.card(lastDiaper?.changeTime),
       // 睡眠间隔起点：已结束取 endTime，进行中（endTime 为 null）回退取 startTime

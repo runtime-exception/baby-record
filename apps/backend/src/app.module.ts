@@ -17,6 +17,8 @@ import { StatisticsModule } from './modules/statistics/statistics.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { IntervalModule } from './modules/interval/interval.module';
 import { ChartModule } from './modules/chart/chart.module';
+import { OpenedItemsController } from './modules/opened-items/opened-items.controller';
+import { ExpiryNotifier } from './modules/opened-items/expiry-notifier';
 import { AuthModule } from './modules/auth/auth.module';
 import { GrowthModule } from './modules/growth/growth.module';
 import { FoodModule } from './modules/food/food.module';
@@ -25,8 +27,8 @@ import { ExerciseConfigModule } from './modules/exercise-config/exercise-config.
 import { SupplementConfigModule } from './modules/supplement-config/supplement-config.module';
 
 @Module({
-  controllers: [FamilyController],
-  providers: [FamilyService],
+  controllers: [FamilyController, OpenedItemsController],
+  providers: [FamilyService, ExpiryNotifier],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,

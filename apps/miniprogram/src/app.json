@@ -12,7 +12,8 @@
     "pages/members/index",
     "pages/web-login/index",
     "pages/record/index",
-    "pages/config/index"
+    "pages/config/index",
+    "pages/opened-items/index"
   ],
   "window": {
     "navigationBarTitleText": "宝宝成长记录",

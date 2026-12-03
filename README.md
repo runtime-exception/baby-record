@@ -205,10 +205,19 @@ pnpm dev           # 即 pnpm dev:frontend
 | `SWAGGER_PATH` | `docs` | Swagger 文档路径 |
 | `WECHAT_APP_ID` | — | 微信小程序 AppID，两端使用同一个小程序账号 |
 | `WECHAT_APP_SECRET` | — | 微信小程序 AppSecret，仅配置在服务端 |
+| `WECHAT_EXPIRY_TEMPLATE_ID` | — | 开封物品到期提醒的一次性订阅消息模板 ID |
+| `WECHAT_EXPIRY_NAME_KEY` | `thing1` | 模板中对应物品名称的字段 |
+| `WECHAT_EXPIRY_TIME_KEY` | `time2` | 对应到期时间的字段，如 `time7`，仅日期字段使用 `dateN` |
 | `WECHAT_ENV_VERSION` | `release` | 扫码打开的版本，可设为 `trial` 或 `develop` |
 | `BABY_RECORD_SESSION_DAYS` | `30` | 登录状态有效天数，范围 1–365 |
 | `BABY_RECORD_COOKIE_SECURE` | 生产环境默认 `true` | HTTPS 部署设为 `true`；直接使用 HTTP 时设为 `false` |
 | `CORS_ORIGIN` | `http://localhost:5173` | 本地前端开发源，允许携带认证 Cookie |
+
+### 开封物品到期提醒
+
+小程序「我的 → 开封物品」按宝宝管理清单。按包装标注填写开封时间和保质期限，可使用小时、天或月。一天按 24 小时计算，按月计算时保留家庭时区的开封时刻，目标月份没有对应日期时取该月最后一天。已到期物品会在首页提示，移除物品后停止提醒。
+
+要启用微信消息，请在该小程序的微信公众平台选择与业务类目相符的一次性订阅模板，把模板 ID、物品名称和到期时间的实际字段名填入上表对应的后端环境变量，并应用 Prisma 迁移、更新后端与小程序。每位成员在对应物品上点「提醒我」授权一次。后台每分钟扫描到期物品，服务重启后会补扫。投递结果不明确时，清单会显示「发送结果待确认」，允许用户重新授权。
 
 ### 前端（`apps/frontend/.env`）
 

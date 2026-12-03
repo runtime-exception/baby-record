@@ -316,6 +316,7 @@ Page({
       };
     });
   },
+  openExpiry() { wx.navigateTo({ url: '/pages/opened-items/index' }); },
   openSwitcher() {
     if (!this.data.list.length || this.data.switcherOpen) return;
     if (this.switcherCloseTimer) {

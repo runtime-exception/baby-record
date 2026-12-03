@@ -59,6 +59,7 @@ declare const wx: {
   env: { USER_DATA_PATH: string };
   getFileSystemManager(): WxFileSystemManager;
   request<T>(options: { url: string; method: string; data?: object; header?: Record<string, string>; timeout?: number; success: (res: { statusCode: number; data: T }) => void; fail: (error: WxError) => void }): void;
+  requestSubscribeMessage(options: { tmplIds: string[]; success: (result: Record<string, string>) => void; fail: (error: WxError) => void }): void;
   login(options: { success: (res: { code: string }) => void; fail: (error: WxError) => void }): void;
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, value: unknown): void;

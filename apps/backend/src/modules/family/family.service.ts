@@ -105,6 +105,9 @@ export class FamilyService {
         where, data: { status, ...(creator && { creatorId: creator.id }) },
       });
       if (!result.count) this.unavailable();
+      if (status === 'REMOVED') {
+        await db.expirySubscription.deleteMany({ where: { accountId: targetId, item: { babyId } } });
+      }
       return { status };
     });
   }

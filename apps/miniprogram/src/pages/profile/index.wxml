@@ -46,6 +46,10 @@
       <view class="profileName"><view class="itemTitle">{{baby.membership.name}}</view><view class="muted">{{roleCaption}}</view></view>
       <button class="textAction" bindtap="members">家庭成员 ›</button>
     </view>
+    <view class="panel profileItem" aria-role="button" bindtap="openExpiry" hover-class="pressed">
+      <text class="profileIcon">⏰</text>
+      <view class="profileName"><view class="itemTitle">开封物品</view><view class="muted">查看保质期限和到期提醒</view></view><text class="muted">›</text>
+    </view>
     <view class="sectionCaption profileCaption">记录配置</view>
     <view wx:for="{{config}}" wx:key="kind" class="panel profileItem" data-kind="{{item.kind}}" bindtap="openConfig" hover-class="pressed">
       <text class="profileIcon">{{item.icon}}</text>

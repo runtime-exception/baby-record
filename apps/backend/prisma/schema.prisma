@@ -67,6 +67,7 @@ model Baby {
   createdTime       DateTime @default(now()) @map("created_time")
   updatedTime       DateTime @updatedAt @map("updated_time")
 
+  openedItems       OpenedItem[]
   members           BabyMember[]
   claim             BabyClaim?
   foods             Food[]
@@ -381,6 +382,7 @@ model Account {
   id           Int              @id @default(autoincrement())
   appId        String           @map("app_id")
   openId       String           @map("open_id")
+  expirySubscriptions ExpirySubscription[]
   memberships  BabyMember[]
   sessions     AccountSession[]
   webLogins    WebLogin[]
@@ -437,4 +439,34 @@ model BabyClaim {
   baby      Baby     @relation(fields: [babyId], references: [id], onDelete: Cascade)
 
   @@map("baby_claim")
+}
+
+model OpenedItem {
+  id            Int      @id @default(autoincrement())
+  babyId        String   @map("baby_id") @db.VarChar(16)
+  name          String   @db.VarChar(60)
+  openedAt      DateTime @map("opened_at") @db.Timestamptz(3)
+  shelfLife     Int      @map("shelf_life")
+  unit          String
+  expiresAt     DateTime @map("expires_at") @db.Timestamptz(3)
+  baby          Baby     @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  subscriptions ExpirySubscription[]
+
+  @@index([babyId, expiresAt])
+  @@map("opened_item")
+}
+
+model ExpirySubscription {
+  itemId      Int      @map("item_id")
+  accountId   Int      @map("account_id")
+  templateId  String   @map("template_id")
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  retryAt     DateTime @default(now()) @map("retry_at") @db.Timestamptz(3)
+  item        OpenedItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  account     Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, accountId])
+  @@index([status, retryAt])
+  @@map("expiry_subscription")
 }

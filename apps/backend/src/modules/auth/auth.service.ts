@@ -156,6 +156,25 @@ export class AuthService {
     return result.access_token;
   }
 
+  async sendSubscription(openId: string, templateId: string, page: string, data: Record<string, { value: string }>) {
+    const version = this.config.get<string>('auth.wechatEnvVersion');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      // Token failures happen before submission, so they can be retried safely.
+      const token = await this.accessToken().catch(() => null);
+      if (!token) return -1;
+      const response = await fetch('https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=' + encodeURIComponent(token), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({ touser: openId, template_id: templateId, page, data,
+          miniprogram_state: version === 'develop' ? 'developer' : version === 'trial' ? 'trial' : 'formal', lang: 'zh_CN' }),
+      });
+      const result = await response.json() as { errcode?: number };
+      if (!response.ok || typeof result.errcode !== 'number') throw new Error('微信未确认消息投递结果');
+      if (![40001, 40014, 42001].includes(result.errcode)) return result.errcode;
+      this.cachedAccessToken = undefined;
+    }
+    return -1;
+  }
+
   private async makeWechatCode(scene: string) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const accessToken = await this.accessToken();
