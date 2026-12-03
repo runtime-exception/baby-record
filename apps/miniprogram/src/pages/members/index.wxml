@@ -1,5 +1,9 @@
 <page-meta page-style="{{appearanceStyle}}" />
-<view class="screen">
+<view class="screen detailScreen">
+  <view class="detailHeader">
+    <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
+    <view class="heading">家庭成员</view>
+  </view>
   <view class="panel" wx:if="{{!members.length}}">暂无成员</view>
   <view class="panel" wx:for="{{members}}" wx:key="accountId">
     <view class="row"><view class="title">{{item.title}}</view><text class="muted">{{item.isAdmin ? '管理员' : item.status === 'PENDING' ? '等待审批' : '成员'}}</text></view>

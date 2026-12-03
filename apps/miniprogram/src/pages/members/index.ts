@@ -5,7 +5,8 @@ import { confirm } from '../../lib/format';
 
 Page({
   data: { babyId: '', admin: false, members: [] as (FamilyMember & { roleLabel: string; title: string })[], busy: false },
-  onShow() { applyAppearance(this); void this.refresh(); },
+  onShow() { applyAppearance(this, 'detail'); void this.refresh(); },
+  back() { wx.navigateBack(); },
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
   async refresh() {
     try {
