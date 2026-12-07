@@ -1,0 +1,65 @@
+<page-meta page-style="{{appearanceStyle}}" />
+<view class="screen detailScreen">
+  <view class="detailHeader">
+    <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
+    <view class="heading">{{heading}}</view>
+  </view>
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <button wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
+  <view wx:elif="{{editing}}" class="panel">
+    <view class="muted">{{babyName}}<text wx:if="{{creatorName}}"> · 创建人 {{creatorName}}</text></view>
+    <view class="field"><text class="fieldTitle">任务类型</text>
+      <view class="segment">
+        <button class="{{kind === 'SUPPLEMENT' ? 'current' : ''}}" data-kind="SUPPLEMENT" bindtap="chooseKind">补剂</button>
+        <button class="{{kind === 'COMPLEMENTARY_FOOD' ? 'current' : ''}}" data-kind="COMPLEMENTARY_FOOD" bindtap="chooseKind">辅食</button>
+      </view>
+    </view>
+    <view class="field"><text class="fieldTitle">每日执行时间</text>
+      <picker mode="time" value="{{time}}" data-key="time" bindchange="field"><view>{{time}} ⌄</view></picker>
+    </view>
+    <block wx:if="{{kind === 'SUPPLEMENT'}}">
+      <view class="field"><text class="fieldTitle">补剂</text>
+        <picker wx:if="{{supplements.length > 1}}" range="{{supplements}}" range-key="name" value="{{supplementIndex}}" bindchange="chooseSupplement">
+          <view>{{supplements[supplementIndex].name}} ⌄</view>
+        </picker>
+        <view wx:else class="muted">请先到补剂管理添加并启用补剂</view>
+      </view>
+      <view class="row field"><input value="{{amount}}" data-key="amount" bindinput="field" maxlength="60" placeholder="剂量" /><input value="{{unit}}" data-key="unit" bindinput="field" maxlength="30" placeholder="单位" /></view>
+    </block>
+    <view wx:else class="field">
+      <text class="fieldTitle">辅食（可多选）</text>
+      <view wx:if="{{!foods.length}}" class="muted">请先到辅食管理添加并启用食材</view>
+      <view wx:else class="choices">
+        <button wx:for="{{foods}}" wx:key="id" class="{{item.selected ? 'primary' : ''}}" aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="toggleFood">{{item.name}}</button>
+      </view>
+    </view>
+    <view class="field"><text class="fieldTitle">备注</text><textarea value="{{remark}}" data-key="remark" bindinput="field" maxlength="500" placeholder="选填" /></view>
+    <view class="row field"><button disabled="{{busy}}" bindtap="cancel">取消</button><button class="primary" disabled="{{busy}}" bindtap="save">保存</button></view>
+  </view>
+  <block wx:elif="{{task}}">
+    <view class="panel">
+      <view class="row"><text class="title">{{kinds[task.kind]}}</text><text class="muted">{{task.active ? '启用中' : '已暂停'}}</text></view>
+      <view class="field">{{task.label}}{{task.amount ? ' · ' + task.amount + (task.unit || '') : ''}}</view>
+      <view class="subtitle">每天 {{task.time}} · {{task.babyName}} · 创建人 {{task.creatorName}}</view>
+      <view wx:if="{{task.remark}}" class="field muted">备注 {{task.remark}}</view>
+      <view wx:if="{{task.pauseReason}}" class="field muted">{{task.pauseReason}}</view>
+      <view wx:if="{{task.canManage}}" class="row field">
+        <button disabled="{{busy}}" bindtap="editor">编辑</button>
+        <button disabled="{{busy}}" bindtap="toggleActive">{{task.active ? '暂停任务' : '恢复任务'}}</button>
+      </view>
+    </view>
+    <view class="sectionCaption field">执行记录</view>
+    <view wx:for="{{runs}}" wx:key="localDate" class="panel">
+      <view class="row"><text>{{item.localDate}} {{item.snapshot.time}}</text><text class="muted">{{item.status}}</text></view>
+      <view class="field">{{item.snapshot.label}}{{item.snapshot.amount ? ' · ' + item.snapshot.amount + (item.snapshot.unit || '') : ''}}</view>
+      <view class="subtitle">{{item.snapshot.babyName}} · 记录人 {{item.snapshot.creatorName}} · 处理于 {{item.processed}}</view>
+      <view wx:if="{{item.snapshot.remark}}" class="subtitle">备注 {{item.snapshot.remark}}</view>
+      <view wx:if="{{item.reason}}" class="subtitle">{{item.reason}}</view>
+      <button wx:if="{{item.recordId}}" class="plain" bindtap="viewRecord" data-id="{{item.recordId}}" data-kind="{{item.snapshot.kind}}">查看生成的记录 ›</button>
+    </view>
+    <view wx:if="{{loadingRuns}}" class="empty">加载中…</view>
+    <button wx:elif="{{runsError}}" class="error" bindtap="moreRuns">{{runsError}} · 点击重试</button>
+    <button wx:elif="{{more}}" class="field" bindtap="moreRuns">加载更多</button>
+    <view wx:elif="{{!runs.length}}" class="empty">还没有执行记录</view>
+  </block>
+</view>

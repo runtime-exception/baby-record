@@ -43,7 +43,7 @@ export class AuthGuard implements CanActivate {
       supplements: (id) => this.prisma.supplement.findUnique({ where: { id }, select: { babyId: true } }),
       'food-allergies': (id) => this.prisma.foodAllergyRecord.findUnique({ where: { id }, select: { babyId: true } }),
     };
-    const configuration = ['foods', 'supplement-configs', 'exercise-configs', 'opened-items'];
+    const configuration = ['foods', 'supplement-configs', 'exercise-configs', 'opened-items', 'scheduled-tasks'];
     const aggregates = ['dashboard', 'intervals', 'records', 'statistics', 'charts'];
     let babyId: string;
     let admin = false;

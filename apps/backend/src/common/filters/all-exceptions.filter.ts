@@ -38,7 +38,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
           code = Number(r.code);
           message = (r.message as string) || message;
           // 鉴权失败必须保留真实 HTTP 401，其余历史业务错误维持 200 契约
-          httpStatus = code === ErrorCode.UNAUTHORIZED ? HttpStatus.UNAUTHORIZED : HttpStatus.OK;
+          if (httpStatus !== HttpStatus.FORBIDDEN) {
+            httpStatus = code === ErrorCode.UNAUTHORIZED ? HttpStatus.UNAUTHORIZED : HttpStatus.OK;
+          }
         } else if (r.message) {
           // class-validator 校验异常：{ message: string[], error }
           code = ErrorCode.PARAM_INVALID;

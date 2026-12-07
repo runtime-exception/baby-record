@@ -25,9 +25,9 @@ export interface SupplementVo {
 export class SupplementService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateSupplementDto): Promise<SupplementVo> {
-    await this.ensureRefs(dto.babyId, dto.creatorId);
-    const supplement = await this.prisma.supplement.create({
+  async create(dto: CreateSupplementDto, db: Prisma.TransactionClient = this.prisma): Promise<SupplementVo> {
+    await this.ensureRefs(dto.babyId, dto.creatorId, db);
+    const supplement = await db.supplement.create({
       data: {
         babyId: dto.babyId,
         name: dto.name,
@@ -98,10 +98,10 @@ export class SupplementService {
     return where;
   }
 
-  private async ensureRefs(babyId: string, creatorId: number): Promise<void> {
-    const baby = await this.prisma.baby.findUnique({ where: { id: babyId }, select: { id: true } });
+  private async ensureRefs(babyId: string, creatorId: number, db: Prisma.TransactionClient): Promise<void> {
+    const baby = await db.baby.findUnique({ where: { id: babyId }, select: { id: true } });
     if (!baby) throw new BusinessException(ErrorCode.BABY_NOT_FOUND);
-    const user = await this.prisma.user.findUnique({ where: { id: creatorId }, select: { id: true } });
+    const user = await db.user.findUnique({ where: { id: creatorId }, select: { id: true } });
     if (!user) throw new BusinessException(ErrorCode.USER_NOT_FOUND);
   }
 

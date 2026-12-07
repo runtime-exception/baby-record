@@ -1,0 +1,18 @@
+<page-meta page-style="{{appearanceStyle}}" />
+<view class="screen detailScreen">
+  <view class="detailHeader">
+    <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
+    <view class="heading">定时任务</view>
+  </view>
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <button wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
+  <block wx:elif="{{babyId}}">
+    <button class="primary" bindtap="open">新建任务</button>
+    <view wx:if="{{!tasks.length}}" class="empty">还没有定时任务</view>
+    <view wx:for="{{tasks}}" wx:key="id" class="panel" aria-role="button" data-id="{{item.id}}" bindtap="open" hover-class="pressed">
+      <view class="row"><text class="title">{{item.title}}</text><text class="muted">{{item.active ? '启用中' : '已暂停'}} ›</text></view>
+      <view class="field">{{item.label}}{{item.amount ? ' · ' + item.amount + (item.unit || '') : ''}}</view>
+      <view class="subtitle">每天 {{item.time}} · {{item.babyName}} · 创建人 {{item.creatorName}}</view>
+    </view>
+  </block>
+</view>

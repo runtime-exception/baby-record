@@ -455,3 +455,49 @@ test('the open item list refreshes pending deliveries at expiry and preserves th
   assert.equal(refresh.mock.callCount(), 1);
   assert.equal(page.data.items[0].canSubscribe, true);
 });
+
+test('scheduled tasks are reachable from the bottom of record configuration', async () => {
+  const manifest = require('../dist/app.json');
+  assert.ok(manifest.pages.includes('pages/scheduled-tasks/index'));
+  assert.ok(manifest.pages.includes('pages/scheduled-task/index'));
+  const profile = readFileSync(join(root, 'pages/profile/index.wxml'), 'utf8');
+  assert.match(profile, /bindtap="openScheduledTasks"[\s\S]*?定时任务/);
+  assert.ok(profile.indexOf('bindtap="openConfig"') < profile.indexOf('bindtap="openScheduledTasks"'));
+  assert.match(readFileSync(join(root, 'pages/scheduled-task/index.wxml'), 'utf8'), /mode="time"/);
+});
+
+test('a scheduled supplement uses its defaults and saves once for the selected baby', async (t) => {
+  const path = require.resolve('../dist/pages/scheduled-task/index.js');
+  const originalPage = global.Page;
+  let page;
+  global.Page = (definition) => { page = definition; };
+  t.after(() => { global.Page = originalPage; });
+  delete require.cache[path];
+  require(path);
+  page.setData = (patch) => Object.assign(page.data, patch);
+  const babyId = '1234567890abcdef';
+  page.setData({ babyId });
+  selectBaby(babyId);
+  const lib = require('../dist/lib/api.js');
+  const calls = [];
+  t.mock.method(lib, 'api', async (url, method, data, scope) => {
+    assert.equal(scope, babyId);
+    if (url === '/supplement-configs') return [{ id: 7, name: '维生素D', defaultAmount: '1', defaultUnit: '滴' }];
+    if (url === '/foods') return [];
+    if (url === '/scheduled-tasks/9/runs') return { list: [], pageSize: 20, total: 0 };
+    calls.push({ url, method, data });
+    return { id: 9, creatorName: '妈妈', canManage: true };
+  });
+  await page.editor();
+  assert.equal(page.data.supplementIndex, 0);
+  page.chooseSupplement({ detail: { value: '1' } });
+  page.field({ currentTarget: { dataset: { key: 'time' } }, detail: { value: '09:00' } });
+  await Promise.all([page.save(), page.save()]);
+  assert.deepEqual(calls, [{ url: '/scheduled-tasks', method: 'POST', data: {
+    kind: 'SUPPLEMENT', time: '09:00', remark: '', supplementConfigId: 7, amount: '1', unit: '滴',
+  } }]);
+  assert.equal(page.data.creatorName, '妈妈');
+  selectBaby('fedcba0987654321');
+  await page.save();
+  assert.equal(calls.length, 1);
+});

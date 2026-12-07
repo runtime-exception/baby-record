@@ -2,7 +2,7 @@
 
 > 家庭内部使用的宝宝成长记录系统：记录宝宝每天的喂养、睡眠、换尿布、补剂、体温、活动事件，提供查询、统计分析与数据可视化，并为未来 AI 分析预留数据底座。
 
-基于 pnpm monorepo 架构：**NestJS 后端 + Vue3 前端 + 共享类型包**，支持一键 Docker 部署（单镜像内置 nginx + Node + 可选 PostgreSQL）。
+项目采用 pnpm monorepo，包含 **NestJS 后端、Vue 3 Web 前端、原生微信小程序和共享包**。Web 前端与后端支持通过 Docker 一键部署（单镜像内置 nginx + Node，可连接外部或 Compose 中的 PostgreSQL）。
 
 ---
 
@@ -15,6 +15,10 @@
 - [快速开始](#快速开始)
   - [方式一：Docker 一键部署](#方式一docker-一键部署推荐)
   - [方式二：本地开发](#方式二本地开发)
+    - [启动后端](#启动后端)
+    - [启动 Web 前端](#启动-web-前端)
+    - [微信小程序本地开发](#微信小程序本地开发)
+    - [小程序真机与体验版联调](#小程序真机与体验版联调)
 - [环境变量](#环境变量)
 - [API 文档](#api-文档)
 - [数据库设计](#数据库设计)
@@ -62,11 +66,12 @@
 | 后端框架 | NestJS 11 |
 | ORM | Prisma 5 |
 | 数据库 | PostgreSQL 15+ |
-| 前端框架 | Vue 3 + Vite 6 |
-| UI 组件库 | Naive UI |
-| 状态管理 | Pinia |
-| 图表 | ECharts + vue-echarts |
-| 样式 | TailwindCSS 3 |
+| Web 框架与路由 | Vue 3 + Vite 6 + Vue Router 4 |
+| Web UI 与样式 | Konsta UI 5 + Tailwind CSS 4 |
+| Web 状态管理 | Pinia |
+| Web 图表 | ECharts 6 + vue-echarts |
+| Web PWA | vite-plugin-pwa |
+| 微信小程序 | 微信原生框架（TypeScript、WXML、WXSS） |
 | API 文档 | Swagger / OpenAPI |
 | 包管理 | pnpm 11 workspace |
 | 部署 | Docker + docker-compose |
@@ -83,15 +88,29 @@ baby-record-system
 │   │   │   ├── config       配置（@nestjs/config + Joi）
 │   │   │   └── prisma       PrismaService + 种子数据
 │   │   └── prisma/schema.prisma
-│   └── frontend             Vue3 前端
-│       └── src
-│           ├── views         页面（dashboard/record/history/statistics/...）
-│           ├── components    复用组件
-│           ├── api           接口封装
-│           ├── stores        Pinia 状态
-│           └── router        路由
+│   ├── frontend             Vue 3 Web 前端
+│   │   └── src
+│   │       ├── views        页面（dashboard/record/history/statistics/...）
+│   │       ├── components   业务组件
+│   │       ├── design-system 通用 UI 组件
+│   │       ├── api          接口封装
+│   │       ├── stores       Pinia 状态
+│   │       └── router       路由
+│   └── miniprogram          微信原生小程序
+│       ├── src
+│       │   ├── app.json     页面注册、底部导航和全局配置
+│       │   ├── app.ts       应用入口
+│       │   ├── app.wxss     全局样式
+│       │   ├── pages        首页、记录、历史、统计、登录、家庭管理等页面
+│       │   ├── components   复用组件（如 record-form）
+│       │   ├── lib          API 请求、登录会话、宝宝切换和格式化工具
+│       │   └── assets       图标等静态资源
+│       ├── build.mjs        打包并生成微信开发者工具项目配置
+│       ├── tsconfig.json    TypeScript 类型检查配置
+│       ├── test/smoke.cjs   小程序冒烟测试
+│       └── dist             构建产物，供微信开发者工具导入
 ├── packages
-│   └── shared               前后端复用类型
+│   └── shared               共用的类型、常量和业务工具
 ├── docs                     设计文档 / ER 图 / API 总览 / schema.sql
 ├── Dockerfile               多阶段构建（前端构建 → 后端构建 → 运行时）
 ├── docker-compose.yml
@@ -127,18 +146,6 @@ docker compose up -d --build
 
 > 镜像构建过程：① 构建前端 → ② 构建后端 → ③ 运行时镜像安装生产依赖、生成 Prisma Client、复制产物，由 nginx 反代 `/api` 与 `/docs` 到后端 NestJS。
 
-### 微信小程序
-
-1. 在后端设置 `WECHAT_APP_ID`、`WECHAT_APP_SECRET` 和 `WECHAT_ENV_VERSION`，启动后端并执行数据库迁移。
-2. 在微信公众平台配置 API 的 HTTPS 主机为 request、uploadFile 和 downloadFile 合法域名。
-3. 在仓库根目录构建小程序，随后用微信开发者工具导入 `apps/miniprogram/dist`。体验版联调时将服务端版本设为 `trial`，上传为体验版后再试扫网页登录码。
-
-```bash
-WECHAT_APP_ID=wx你的AppID MINIPROGRAM_API_BASE_URL=https://baby.example.com/api/v1 pnpm build:miniprogram
-```
-
-本地默认 API 指向 `http://localhost:3000/api/v1`。生产环境使用 HTTPS 和 Secure Cookie。小程序端只需 AppID 和 API 地址。
-
 ### 现有宝宝迁移
 
 先备份数据库并在副本执行 Prisma 迁移。迁移会把宝宝 ID 从连续整数改为 16 位小写十六进制随机码，并同步改写记录、成员和配置中的宝宝外键。每个旧宝宝在管理员认领后开放访问，原记录与署名继续保留。部署者在后端运行目录生成认领码，将它和 16 位宝宝 ID 私下交给对应家长。家长登录微信后，在「绑定已有宝宝」勾选「我有旧宝宝认领码」，填写 ID、身份和认领码。
@@ -155,35 +162,65 @@ docker compose exec -w /app/apps/backend app node dist/prisma/assign-legacy-conf
 
 ### 方式二：本地开发
 
-前置：Node 22+、pnpm 11+、PostgreSQL 15+。
+本地开发需要 Node.js 22+、pnpm 11 和 PostgreSQL 15+。以下命令均从仓库根目录执行。
+
+#### 启动后端
 
 ```bash
-# 1. 安装全部依赖
 pnpm install
-
-# 2. 配置后端环境变量
-cp apps/backend/.env.example apps/backend/.env
-#   编辑 .env，填入数据库连接与 APP_PORT / API_PREFIX / SWAGGER_PATH
-
-# 3. 数据库迁移
-pnpm --filter @baby-record/backend prisma:deploy
-
-# 4. 启动后端（http://localhost:3000）
-pnpm dev:backend
-
-# 5. 启动前端（另开终端）
-cp apps/frontend/.env.example apps/frontend/.env
-pnpm dev           # 即 pnpm dev:frontend
+cp -n apps/backend/.env.example apps/backend/.env
 ```
 
-常用脚本：
+启动 PostgreSQL，在 `apps/backend/.env` 中将 `DATABASE_URL` 设为本地开发数据库的完整连接串。微信登录和 Web 扫码登录需要填写同一小程序的 `WECHAT_APP_ID` 和 `WECHAT_APP_SECRET`。AppSecret 只配置在后端。
+
+```bash
+pnpm --filter @baby-record/backend prisma:deploy
+pnpm --filter @baby-record/backend prisma:generate
+pnpm dev:backend
+```
+
+后端默认 API 地址为 `http://localhost:3000/api/v1`，Swagger 文档在 `http://localhost:3000/docs`。
+
+#### 启动 Web 前端
+
+在另一个终端启动 Vite，然后访问 `http://localhost:5173`。如修改了后端端口或 API 前缀，在 `apps/frontend/.env` 中同步调整 `VITE_API_BASE_URL`。
+
+```bash
+cp -n apps/frontend/.env.example apps/frontend/.env
+pnpm dev
+```
+
+#### 微信小程序本地开发
+
+1. 完成[后端启动步骤](#启动后端)，确认 `apps/backend/.env` 中已填写微信凭据。
+2. 将命令中的 `wx你的AppID` 替换为与后端配置一致的 AppID，再从仓库根目录构建。
+
+   ```bash
+   WECHAT_APP_ID=wx你的AppID pnpm build:miniprogram
+   ```
+
+3. 安装并打开微信开发者工具，导入生成的 `apps/miniprogram/dist`，在模拟器中编译并测试登录。构建会生成 `project.config.json`，默认连 `http://localhost:3000/api/v1`，并关闭本地 API 域名校验。
+4. 在 `apps/miniprogram/src` 修改代码，重新运行构建命令，再在开发者工具中编译。修改后端端口、API 前缀或联调目标时，构建时传入完整的 `MINIPROGRAM_API_BASE_URL`。构建脚本允许 `localhost` 和 `127.0.0.1` 使用 HTTP，其他主机使用 HTTPS。
+
+#### 小程序真机与体验版联调
+
+构建时指定手机可访问的 HTTPS API 地址，并在微信公众平台将该主机配置为 `request`、`uploadFile` 和 `downloadFile` 的合法域名。
+
+```bash
+WECHAT_APP_ID=wx你的AppID MINIPROGRAM_API_BASE_URL=https://baby.example.com/api/v1 pnpm build:miniprogram
+```
+
+测试 Web 扫码登录时，让网页和小程序连接同一个后端，并将后端的 `WECHAT_ENV_VERSION` 设为对应的小程序版本（开发版 `develop`、体验版 `trial`、正式版 `release`）。体验版联调先在微信开发者工具中上传，再设为体验版并扫描网页登录码。Web 的 HTTPS 部署启用 Secure Cookie。
+
+#### 常用脚本
 
 | 命令 | 说明 |
 |---|---|
 | `pnpm dev` | 启动前端（Vite） |
 | `pnpm dev:backend` | 启动后端（watch 模式） |
 | `pnpm build:frontend` | 构建 Web 前端 |
-| `pnpm build:miniprogram` | 构建微信原生小程序 |
+| `pnpm build:miniprogram` | 类型检查并构建微信小程序到 `apps/miniprogram/dist` |
+| `pnpm test:miniprogram` | 构建并运行小程序冒烟测试 |
 | `pnpm build:backend` | 构建后端 |
 | `pnpm lint` | 全量 lint |
 | `pnpm --filter @baby-record/backend prisma:studio` | Prisma 数据库可视化管理 |

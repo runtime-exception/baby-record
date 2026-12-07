@@ -383,6 +383,7 @@ Page({
   },
   edit() { wx.navigateTo({ url: '/pages/baby/index?edit=1' }); },
   members() { wx.navigateTo({ url: '/pages/members/index' }); },
+  openScheduledTasks() { wx.navigateTo({ url: '/pages/scheduled-tasks/index' }); },
   openConfig(event: WxEvent) { wx.navigateTo({ url: '/pages/config/index?kind=' + event.currentTarget.dataset.kind }); },
   chooseAvatar() {
     const baby = this.data.baby;

@@ -38,11 +38,11 @@ type FeedingWithFoods = Prisma.FeedingGetPayload<{ include: typeof includeFoods 
 export class FeedingService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateFeedingDto): Promise<FeedingVo> {
-    await this.ensureRefs(dto.babyId, dto.creatorId);
-    const foodIds = await this.validateFoods(dto.babyId, dto.feedingType, dto.foodIds ?? []);
+  async create(dto: CreateFeedingDto, db: Prisma.TransactionClient = this.prisma): Promise<FeedingVo> {
+    await this.ensureRefs(dto.babyId, dto.creatorId, db);
+    const foodIds = await this.validateFoods(dto.babyId, dto.feedingType, dto.foodIds ?? [], [], db);
     const components = resolveFeedingComponents(dto.feedingType, dto.components, foodIds);
-    const feeding = await this.prisma.feeding.create({
+    const feeding = await db.feeding.create({
       data: {
         babyId: dto.babyId,
         feedingType: dto.feedingType,
@@ -144,10 +144,10 @@ export class FeedingService {
     return where;
   }
 
-  private async ensureRefs(babyId: string, creatorId: number): Promise<void> {
-    const baby = await this.prisma.baby.findUnique({ where: { id: babyId }, select: { id: true } });
+  private async ensureRefs(babyId: string, creatorId: number, db: Prisma.TransactionClient): Promise<void> {
+    const baby = await db.baby.findUnique({ where: { id: babyId }, select: { id: true } });
     if (!baby) throw new BusinessException(ErrorCode.BABY_NOT_FOUND);
-    const user = await this.prisma.user.findUnique({ where: { id: creatorId }, select: { id: true } });
+    const user = await db.user.findUnique({ where: { id: creatorId }, select: { id: true } });
     if (!user) throw new BusinessException(ErrorCode.USER_NOT_FOUND);
   }
 
@@ -162,6 +162,7 @@ export class FeedingService {
     feedingType: FeedingType,
     requestedFoodIds: number[],
     existingFoodIds: number[] = [],
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<number[]> {
     const acceptsFoods =
       feedingType === FeedingType.COMPLEMENTARY_FOOD || feedingType === FeedingType.MIXED;
@@ -172,7 +173,7 @@ export class FeedingService {
       throw new BusinessException(ErrorCode.PARAM_MISSING, '请选择至少一种辅食');
     }
     if (!requestedFoodIds.length) return [];
-    const count = await this.prisma.food.count({
+    const count = await db.food.count({
       where: {
         babyId,
         id: { in: requestedFoodIds },

@@ -26,6 +26,8 @@ import { FoodAllergyModule } from './modules/food-allergy/food-allergy.module';
 import { ExerciseConfigModule } from './modules/exercise-config/exercise-config.module';
 import { SupplementConfigModule } from './modules/supplement-config/supplement-config.module';
 
+import { ScheduledTasksModule } from './modules/scheduled-tasks/scheduled-tasks.module';
+
 @Module({
   controllers: [FamilyController, OpenedItemsController],
   providers: [FamilyService, ExpiryNotifier],
@@ -50,6 +52,7 @@ import { SupplementConfigModule } from './modules/supplement-config/supplement-c
     GrowthModule,
     FoodModule,
     SupplementConfigModule,
+    ScheduledTasksModule,
     ExerciseConfigModule,
     FoodAllergyModule,
     // 聚合层

@@ -68,6 +68,7 @@ model Baby {
   updatedTime       DateTime @updatedAt @map("updated_time")
 
   openedItems       OpenedItem[]
+  scheduledTasks    ScheduledTask[]
   members           BabyMember[]
   claim             BabyClaim?
   foods             Food[]
@@ -95,6 +96,7 @@ model User {
   createdTime DateTime @default(now()) @map("created_time")
 
   membership    BabyMember?
+  scheduledTasks ScheduledTask[]
   feedings      Feeding[]
   diapers       Diaper[]
   sleeps        Sleep[]
@@ -469,4 +471,54 @@ model ExpirySubscription {
   @@id([itemId, accountId])
   @@index([status, retryAt])
   @@map("expiry_subscription")
+}
+
+model ScheduledTask {
+  id                 Int               @id @default(autoincrement())
+  babyId             String            @map("baby_id") @db.VarChar(16)
+  creatorAccountId   Int               @map("creator_account_id")
+  creatorId          Int               @map("creator_id")
+  kind               ScheduledTaskKind
+  time               String            @db.VarChar(5)
+  label              String
+  supplementConfigId Int?              @map("supplement_config_id")
+  foodIds            Int[]             @default([]) @map("food_ids")
+  amount             String?
+  unit               String?
+  remark             String?
+  nextRunAt          DateTime?         @map("next_run_at") @db.Timestamptz(3)
+  pauseReason        String?           @map("pause_reason")
+  baby               Baby              @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  creator            User              @relation(fields: [creatorId], references: [id])
+  runs               ScheduledTaskRun[]
+
+  @@index([babyId])
+  @@index([nextRunAt, id])
+  @@map("scheduled_task")
+}
+
+model ScheduledTaskRun {
+  taskId      Int                 @map("task_id")
+  localDate   String              @map("local_date") @db.VarChar(10)
+  scheduledAt DateTime            @map("scheduled_at") @db.Timestamptz(3)
+  processedAt DateTime            @map("processed_at") @db.Timestamptz(3)
+  result      ScheduledTaskResult
+  reason      String?
+  recordId    Int?                @map("record_id")
+  snapshot    Json
+  task        ScheduledTask       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, localDate])
+  @@map("scheduled_task_run")
+}
+
+enum ScheduledTaskKind {
+  SUPPLEMENT
+  COMPLEMENTARY_FOOD
+}
+
+enum ScheduledTaskResult {
+  SUCCEEDED
+  FAILED
+  SKIPPED
 }

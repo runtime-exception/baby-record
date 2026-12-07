@@ -3,6 +3,7 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createHash } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
+const testScheduledTasks = require('./scheduled-tasks.integration.cjs');
 
 const connection = process.env.TEST_DATABASE_URL;
 if (!connection || !new URL(connection).searchParams.get('schema')?.startsWith('test_wechat_')) {
@@ -287,6 +288,7 @@ async function main() {
   const pendingScene = { scene: pending.data.scene };
   await okay('/auth/web/cancel', { body: pendingScene, cookie: pending.cookie });
   await blocked('/auth/web/confirm', { ...momAuth, body: pendingScene });
+  await testScheduledTasks({ prisma, okay, blocked, dad, mom, outsider, otherBaby });
   await okay('/auth/logout', { ...momAuth, method: 'POST' });
   assert.equal((await send('/babies', momAuth)).response.status, 401);
   console.log('PASS expiry scheduling, duplicate grants, retries, uncertain delivery, migration, three accounts, isolated data, creator attribution, approval/rejection/removal, protected avatar, claim contention, Web login and login replay');
