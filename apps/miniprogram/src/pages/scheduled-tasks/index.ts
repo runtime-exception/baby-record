@@ -13,7 +13,7 @@ function filterTasks(tasks: TaskRow[], search: string, onlyActive: boolean) {
 Page({
   data: {
     babyId: '', babyName: '', loading: true, error: '', search: '', onlyActive: false,
-    tasks: [] as TaskRow[], visibleTasks: [] as TaskRow[], editingTask: null as ScheduledTask | null,
+    tasks: [] as TaskRow[], visibleTasks: [] as TaskRow[], formOpen: false, editingTask: null as ScheduledTask | null,
   },
   refreshRevision: 0,
   onShow() { applyAppearance(this, 'detail'); void this.refresh(); },
@@ -29,8 +29,9 @@ Page({
       const response = await api<ScheduledTask[]>('/scheduled-tasks', 'GET', undefined, baby.id);
       if (version !== this.refreshRevision || !isCurrentBaby(baby.id)) return;
       const tasks = response.map((task) => ({ ...task, title: taskKinds[task.kind], icon: task.kind === 'SUPPLEMENT' ? '💊' : '🥣' }));
-      const { babyId, search, onlyActive, editingTask } = this.data;
+      const { babyId, search, onlyActive, formOpen, editingTask } = this.data;
       this.setData({ babyId: baby.id, babyName: baby.nickname || baby.name, tasks,
+        formOpen: babyId === baby.id && formOpen,
         editingTask: babyId === baby.id ? editingTask : null, visibleTasks: filterTasks(tasks, search, onlyActive) });
     } catch (error) {
       if (version === this.refreshRevision) this.setData({ tasks: [], visibleTasks: [], error: explain(error) });
@@ -47,17 +48,25 @@ Page({
     const onlyActive = event.detail.value;
     this.setData({ onlyActive, visibleTasks: filterTasks(this.data.tasks, this.data.search, onlyActive) });
   },
+  add() {
+    const { babyId } = this.data;
+    if (babyId && isCurrentBaby(babyId)) this.setData({ formOpen: true, editingTask: null });
+  },
+  tapTask(event: WxEvent) {
+    const id = Number(event.currentTarget.dataset.id);
+    if (this.data.tasks.some((task) => task.id === id && task.canManage)) this.edit(event);
+    else this.open(event);
+  },
   edit(event: WxEvent) {
     if (!isCurrentBaby(this.data.babyId)) return;
     const id = Number(event.currentTarget.dataset.id);
     const task = this.data.tasks.find((item) => item.id === id && item.canManage);
     if (!task) return;
-    this.setData({ editingTask: task });
-    wx.pageScrollTo({ scrollTop: 0, duration: 180 });
+    this.setData({ formOpen: true, editingTask: task });
   },
-  cancelEdit() { this.setData({ editingTask: null }); },
-  async saved(event: WxEvent<ScheduledTask>) {
-    if (this.data.editingTask?.id === event.detail.id) this.cancelEdit();
+  cancelEdit() { this.setData({ formOpen: false, editingTask: null }); },
+  async saved() {
+    this.cancelEdit();
     await this.refresh();
   },
   open(event: WxEvent) {

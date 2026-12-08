@@ -1,6 +1,6 @@
-<view class="panel configEditor">
-  <view class="row configLabel">
-    <text class="muted">{{task ? '编辑任务' : '添加任务'}}</text>
+<view class="configEditor {{embedded ? '' : 'panel'}}">
+  <view class="row managementHeading">
+    <text class="title">{{task ? '编辑任务' : '添加任务'}}</text>
     <text class="muted">{{task ? task.creatorName + ' · ' : ''}}{{babyName}}</text>
   </view>
   <view wx:if="{{loading}}" class="muted">加载记录配置中…</view>
@@ -11,7 +11,6 @@
         <button class="{{kind === 'SUPPLEMENT' ? 'current' : ''}}" disabled="{{busy}}" data-kind="SUPPLEMENT" bindtap="chooseKind">补剂</button>
         <button class="{{kind === 'COMPLEMENTARY_FOOD' ? 'current' : ''}}" disabled="{{busy}}" data-kind="COMPLEMENTARY_FOOD" bindtap="chooseKind">辅食</button>
       </view>
-      <button class="primary" disabled="{{busy}}" bindtap="save">{{task ? '保存' : '添加'}}</button>
     </view>
     <view class="field"><text class="fieldTitle">每日执行时间</text>
       <picker mode="time" value="{{time}}" data-key="time" disabled="{{busy}}" bindchange="field">{{time}}</picker>
@@ -20,7 +19,7 @@
       <view class="field"><text class="fieldTitle">补剂</text>
         <button wx:if="{{supplements.length}}" class="choiceTrigger" disabled="{{busy}}" bindtap="openChoices">
           <text wx:if="{{supplement && supplement.emoji}}" class="choiceEmoji">{{supplement.emoji}}</text>
-          <text class="{{supplement ? '' : 'muted'}}">{{supplement ? supplement.name : '请选择补剂'}}</text>
+          <text class="{{supplement ? '' : 'muted'}}">{{supplement ? supplement.name + (supplement.isActive ? '' : '（已停用）') : '请选择补剂'}}</text>
         </button>
         <view wx:else class="muted">请先到补剂管理添加并启用补剂</view>
       </view>
@@ -34,25 +33,28 @@
       <view wx:if="{{!foods.length}}" class="muted">请先到辅食管理添加并启用食材</view>
       <button wx:else class="choiceTrigger" disabled="{{busy}}" bindtap="openChoices">
         <text wx:if="{{!selectedFoods.length}}" class="muted">请选择辅食</text>
-        <text wx:for="{{selectedFoods}}" wx:key="id" class="choiceSummary">{{item.emoji ? item.emoji + ' ' : ''}}{{item.name}}</text>
+        <text wx:for="{{selectedFoods}}" wx:key="id" class="choiceSummary">{{item.emoji ? item.emoji + ' ' : ''}}{{item.name}}{{item.isActive ? '' : '（已停用）'}}</text>
       </button>
     </view>
     <view class="field"><text class="fieldTitle">备注</text><textarea value="{{remark}}" data-key="remark" bindinput="field" maxlength="500" disabled="{{busy}}" placeholder="选填" /></view>
-    <button wx:if="{{task}}" class="textAction field" disabled="{{busy}}" bindtap="cancel">取消编辑</button>
   </block>
+  <view class="managementActions">
+    <button disabled="{{busy}}" bindtap="cancel">取消</button>
+    <button class="primary" disabled="{{busy || loading || !!error}}" bindtap="save">保存</button>
+  </view>
 </view>
 <view wx:if="{{choiceOpen}}" class="choiceOverlay">
   <view class="choiceBackdrop" bindtap="closeChoices" catchtouchmove="noop"></view>
   <view class="choiceSheet">
-    <view class="row choiceHeader">
+    <view class="choiceHeader">
       <button class="textAction" bindtap="closeChoices">取消</button>
-      <text>{{kind === 'SUPPLEMENT' ? '选择补剂' : '选择辅食'}}</text>
-      <button class="textAction" bindtap="confirmChoices">确定</button>
+      <text class="choiceHeaderTitle">{{kind === 'SUPPLEMENT' ? '选择补剂' : '选择辅食'}}</text>
+      <button class="textAction choiceConfirm" bindtap="confirmChoices">确定</button>
     </view>
     <scroll-view scroll-y class="choiceScroll" style="height: {{choiceOptions.length * 88}}rpx">
       <button wx:for="{{choiceOptions}}" wx:key="id" class="row choiceRow" aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="selectChoice">
         <text wx:if="{{item.emoji}}" class="choiceEmoji">{{item.emoji}}</text>
-        <text class="choiceName">{{item.name}}</text>
+        <text class="choiceName">{{item.name}}{{item.isActive ? '' : '（已停用）'}}</text>
         <text wx:if="{{item.selected}}" class="choiceCheck">✓</text>
       </button>
     </scroll-view>

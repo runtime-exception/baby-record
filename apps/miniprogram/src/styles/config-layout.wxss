@@ -1,6 +1,6 @@
-.configLabel { margin-bottom: 12rpx; }
 .configEditor .row input, .configEditor .row picker, .configSearch input { flex: 1; min-width: 0; }
-.configEditor .primary, .configEditor .textAction { width: auto; flex: none; padding: 20rpx 24rpx; background: var(--accent); color: #fff; }
+.configEditor picker { display: flex; align-items: center; }
+.configField { flex: 1; min-width: 0; }
 .configSearch { margin-top: 20rpx; }
 .configSearch input { background: transparent; padding-left: 30rpx; }
 .filterRow { padding: 0 30rpx; }
@@ -8,9 +8,22 @@
 .configList { padding: 0; }
 .configItem { padding: 24rpx 30rpx; }
 .configItem + .configItem { border-top: 1rpx solid var(--line); }
+.configItem.pressed { background: var(--input); }
 .configIcon { flex: none; font-size: 36rpx; }
 .configName { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .configItem .muted { font-size: calc(var(--font, 30rpx) - 8rpx); margin-top: 4rpx; }
 .configActions { flex: none; }
 .configActions button { width: 62rpx; }
 .configActions .disableAction { color: #e64968; }
+
+.managementPage { padding-bottom: calc(160rpx + env(safe-area-inset-bottom)); }
+.managementBar { position: fixed; z-index: 10; right: 0; bottom: 0; left: 0; padding: 16rpx 38rpx calc(24rpx + env(safe-area-inset-bottom)); background: var(--bg); }
+.managementBar .primary { width: 100%; padding: 24rpx 12rpx; border-radius: 30rpx; font-weight: 650; }
+.managementBar .primary, .managementActions .primary { background: var(--accent); color: #fff; }
+.managementOverlay { position: fixed; z-index: 40; inset: 0; display: flex; align-items: flex-end; }
+.managementBackdrop { position: absolute; inset: 0; background: #16223372; touch-action: none; }
+.managementDialog { position: relative; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-height: calc(100% - var(--status-inset, 20px) - 48rpx); padding: 30rpx 38rpx calc(24rpx + env(safe-area-inset-bottom)); border-radius: 40rpx 40rpx 0 0; background: var(--card); }
+.managementHeading { flex: none; margin-bottom: 22rpx; }
+.managementBody { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.managementActions { display: flex; flex: none; gap: 16rpx; padding-top: 22rpx; }
+.managementActions button { flex: 1; width: auto; min-width: 0; background: var(--input); color: var(--muted); }

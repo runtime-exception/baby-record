@@ -528,12 +528,12 @@ test('allergy recording offers only untested foods and keeps the original food w
   assert.equal(create.data.foodId, 0);
 });
 
-test('opened items use the management editor, search and grouped list layout', () => {
+test('management pages list records and mount their editor only on demand', () => {
   const template = readFileSync(join(root, 'pages/opened-items/index.wxml'), 'utf8');
-  assert.match(template, /class="panel configEditor"[\s\S]*?bindtap="save"[\s\S]*?class="row configSearch"/);
   assert.match(template, /class="panel configList"\s*>\s*<view wx:for="{{visibleItems}}"/);
-  assert.doesNotMatch(template, /wx:if="{{form}}"/);
-  for (const page of ['opened-items', 'config']) {
+  for (const page of ['opened-items', 'config', 'scheduled-tasks']) {
+    const markup = readFileSync(join(root, 'pages', page, 'index.wxml'), 'utf8');
+    assert.match(markup, /class="panel configList"[\s\S]*?bindtap="add"[\s\S]*?wx:if="{{formOpen}}" class="managementOverlay"/);
     const sheet = join(root, 'pages', page, 'index.wxss');
     const shared = readFileSync(sheet, 'utf8').match(/@import "([^"]+)"/);
     assert.ok(shared);
@@ -617,7 +617,7 @@ test('the open item list refreshes pending deliveries at expiry and preserves th
   assert.equal(page.data.items[0].canSubscribe, true);
 });
 
-test('the opened item form can add immediately and returns to add mode after editing', async (t) => {
+test('the opened item form opens on demand and closes after adding or editing', async (t) => {
   const path = require.resolve('../dist/pages/opened-items/index.js');
   const originalPage = global.Page;
   const originalWx = global.wx;
@@ -634,6 +634,9 @@ test('the opened item form can add immediately and returns to add mode after edi
   selectBaby(babyId);
   page.setData({ babyId });
   page.onLoad({});
+  assert.equal(page.data.formOpen, false);
+  page.add();
+  assert.equal(page.data.formOpen, true);
   assert.match(page.data.date, /^\d{4}-\d{2}-\d{2}$/);
   assert.match(page.data.time, /^\d{2}:\d{2}$/);
   page.setData({ name: '米粉', life: '7' });
@@ -642,15 +645,71 @@ test('the opened item form can add immediately and returns to add mode after edi
   assert.equal(requests.mock.calls[0].arguments[2].shelfLife, 7);
   assert.equal(requests.mock.calls[0].arguments[3], babyId);
   assert.equal(page.data.name, '');
+  assert.equal(page.data.formOpen, false);
 
   page.setData({ items: [{ id: 8, name: '奶粉', openedAt: '2026-01-10T04:00:00Z', shelfLife: 2, unit: 'month' }] });
   page.editor({ currentTarget: { dataset: { id: 8 } } });
+  assert.equal(page.data.formOpen, true);
   assert.equal(page.data.editing, 8);
   assert.equal(page.data.unitIndex, 2);
+  assert.equal(page.data.name, '奶粉');
+  page.setData({ name: '临时改名' });
+  page.cancelEditor();
+  assert.equal(page.data.formOpen, false);
+  assert.equal(requests.mock.callCount(), 1);
+  page.editor({ currentTarget: { dataset: { id: 8 } } });
+  assert.equal(page.data.name, '奶粉');
   await page.save();
   assert.deepEqual(requests.mock.calls[1].arguments.slice(0, 2), ['/opened-items/8', 'PATCH']);
   assert.equal(page.data.editing, 0);
   assert.equal(page.data.life, '');
+  assert.equal(page.data.formOpen, false);
+});
+
+test('food, supplement and exercise management share an on-demand editor with type-specific defaults', async (t) => {
+  const lib = require('../dist/lib/api.js');
+  const babyId = 'config-baby';
+  selectBaby(babyId);
+  t.mock.method(lib, 'babyContext', async () => ({ baby: { id: babyId } }));
+  const cases = [
+    { kind: 'foods', item: { name: '南瓜', emoji: '🎃' } },
+    { kind: 'supplement-configs', item: { name: '维生素D', emoji: '☀️', defaultAmount: '2', defaultUnit: '滴' } },
+    { kind: 'exercise-configs', item: { name: '趴卧', emoji: '🧸', defaultAmount: '30', defaultUnit: '秒' } },
+  ];
+  const writes = [];
+  t.mock.method(lib, 'api', async (url, method, data, scope) => {
+    assert.equal(scope, babyId);
+    if (method === 'GET') return [{ ...cases.find(({ kind }) => url === '/' + kind).item, id: 7, isActive: true }];
+    writes.push({ url, method, data });
+  });
+  for (const { kind, item } of cases) {
+    const page = loadPage('config');
+    const edit = () => page.edit({ currentTarget: { dataset: { id: 7 } } });
+    await page.onLoad({ kind });
+    assert.equal(page.data.formOpen, false);
+    page.add();
+    assert.equal(page.data.formOpen, true);
+    assert.equal(page.data.editing, 0);
+    assert.equal(page.data.defaultUnit, kind === 'exercise-configs' ? '分钟' : '');
+    page.cancelEditor();
+    edit();
+    assert.equal(page.data.name, item.name);
+    assert.equal(page.data.emoji, item.emoji);
+    assert.equal(page.data.defaultAmount, item.defaultAmount ?? '');
+    assert.equal(page.data.defaultUnit, item.defaultUnit ?? '');
+    if (kind === 'exercise-configs') assert.equal(page.data.unitOptions[page.data.unitIndex], '秒');
+    page.setData({ name: '修改后' });
+    await page.save();
+    assert.equal(page.data.formOpen, false);
+    assert.deepEqual(writes.at(-1), { url: '/' + kind + '/7', method: 'PATCH', data: { ...item, name: '修改后' } });
+    page.add();
+    assert.equal(page.data.name, '');
+    page.setData({ name: '新配置' });
+    await page.save();
+    assert.equal(writes.at(-1).url, '/' + kind);
+    assert.equal(writes.at(-1).method, 'POST');
+  }
+  assert.equal(writes.length, 6);
 });
 
 test('scheduled tasks are reachable from the bottom of record configuration', async () => {
@@ -661,7 +720,7 @@ test('scheduled tasks are reachable from the bottom of record configuration', as
   assert.match(profile, /bindtap="openScheduledTasks"[\s\S]*?定时任务/);
   assert.ok(profile.indexOf('bindtap="openConfig"') < profile.indexOf('bindtap="openScheduledTasks"'));
   const list = readFileSync(join(root, 'pages/scheduled-tasks/index.wxml'), 'utf8');
-  assert.match(list, /<scheduled-task-editor[\s\S]*?class="row configSearch"[\s\S]*?class="panel configList"/);
+  assert.match(list, /class="row configSearch"[\s\S]*?class="panel configList"[\s\S]*?<scheduled-task-editor/);
   const editor = readFileSync(join(root, 'components/scheduled-task-editor/index.wxml'), 'utf8');
   assert.match(editor, /mode="time"[^\n]*>\{\{time\}\}<\/picker>/);
   assert.equal((editor.match(/bindtap="openChoices"/g) || []).length, 2);
@@ -688,8 +747,12 @@ test('a scheduled supplement uses its defaults and saves once for the selected b
   const calls = [];
   t.mock.method(lib, 'api', async (url, method, data, scope) => {
     assert.equal(scope, babyId);
-    if (url === '/supplement-configs') return [{ id: 7, name: '维生素D', emoji: '☀️', defaultAmount: '1', defaultUnit: '滴' }];
-    if (url === '/foods') return [{ id: 1, name: '南瓜', emoji: '🎃' }, { id: 2, name: '米粉', emoji: null }];
+    if (url === '/supplement-configs') return [{ id: 7, name: '维生素D', emoji: '☀️', defaultAmount: '1', defaultUnit: '滴', isActive: true }];
+    if (url === '/foods') return [
+      { id: 1, name: '南瓜', emoji: '🎃', isActive: true },
+      { id: 2, name: '米粉', emoji: null, isActive: true },
+      ...(data?.includeInactive ? [{ id: 3, name: '玉米', emoji: '🌽', isActive: false }] : []),
+    ];
     calls.push({ url, method, data });
     return { id: 9, creatorName: '妈妈', canManage: true };
   });
@@ -723,9 +786,24 @@ test('a scheduled supplement uses its defaults and saves once for the selected b
   assert.deepEqual(page.data.selectedFoods.map((item) => item.id), [1, 2]);
   await page.save();
   assert.deepEqual(calls[1].data.foodIds, [1, 2]);
+
+  page.setData({ task: {
+    id: 9, canManage: true, kind: 'COMPLEMENTARY_FOOD', time: '10:30', remark: '原备注', foodIds: [1, 3],
+  } });
+  await page.loadOptions();
+  assert.equal(page.data.time, '10:30');
+  assert.equal(page.data.remark, '原备注');
+  assert.deepEqual(page.data.selectedFoods.map((item) => item.name), ['南瓜', '玉米']);
+  page.openChoices();
+  page.selectChoice(choice(3));
+  page.confirmChoices();
+  await page.save();
+  assert.deepEqual(calls[2], { url: '/scheduled-tasks/9', method: 'PATCH', data: {
+    kind: 'COMPLEMENTARY_FOOD', time: '10:30', remark: '原备注', foodIds: [1],
+  } });
   selectBaby('fedcba0987654321');
   await page.save();
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });
 
 test('scheduled task management filters rows and allows only manageable tasks into the editor', async (t) => {
@@ -760,14 +838,23 @@ test('scheduled task management filters rows and allows only manageable tasks in
   assert.deepEqual(page.data.visibleTasks, []);
   page.clearSearch();
   assert.deepEqual(page.data.visibleTasks.map((item) => item.id), [1]);
+  assert.equal(page.data.formOpen, false);
+  page.add();
+  assert.equal(page.data.formOpen, true);
+  assert.equal(page.data.editingTask, null);
+  await page.saved({ detail: { id: 3 } });
+  assert.equal(page.data.formOpen, false);
   page.edit(tap(2));
   assert.equal(page.data.editingTask, null);
-  page.edit(tap(1));
+  page.tapTask(tap(1));
+  assert.equal(page.data.formOpen, true);
   assert.equal(page.data.editingTask.id, 1);
+  assert.equal(page.data.editingTask.time, '09:00');
   page.open(tap(2));
   assert.equal(opened, '/pages/scheduled-task/index?babyId=' + babyId + '&id=2');
   page.cancelEdit();
   assert.equal(page.data.editingTask, null);
+  assert.equal(page.data.formOpen, false);
 });
 
 test('statistics keep successful charts visible and retry only the failed chart in the current range', async (t) => {

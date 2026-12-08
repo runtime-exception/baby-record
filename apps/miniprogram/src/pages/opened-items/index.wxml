@@ -1,5 +1,5 @@
-<page-meta page-style="{{appearanceStyle}}" />
-<view class="screen detailScreen">
+<page-meta page-style="{{appearanceStyle}}{{formOpen ? ';overflow:hidden' : ''}}" />
+<view class="screen detailScreen managementPage">
   <view class="detailHeader">
     <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
     <view class="heading">开封物品</view>
@@ -7,28 +7,6 @@
   <button wx:if="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
   <view wx:elif="{{loading}}" class="empty">加载中…</view>
   <block wx:else>
-    <view class="panel configEditor">
-      <view class="row configLabel"><text class="muted">{{editing ? '编辑物品' : '添加物品'}}</text><text class="muted">{{babyName}}</text></view>
-      <view class="row">
-        <input value="{{name}}" data-key="name" maxlength="60" bindinput="field" placeholder="输入物品名称" />
-        <button class="primary" disabled="{{busy}}" bindtap="save">{{editing ? '保存' : '添加'}}</button>
-      </view>
-      <view class="field">
-        <view class="muted configLabel">开封时间</view>
-        <view class="row">
-          <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="field">{{date}} ⌄</picker>
-          <picker mode="time" value="{{time}}" data-key="time" bindchange="field">{{time}} ⌄</picker>
-        </view>
-      </view>
-      <view class="field">
-        <view class="muted configLabel">开封后保质期限</view>
-        <view class="row">
-          <input type="number" value="{{life}}" data-key="life" bindinput="field" placeholder="按包装标注填写" />
-          <picker range="{{labels}}" value="{{unitIndex}}" bindchange="unit">{{labels[unitIndex]}} ⌄</picker>
-        </view>
-      </view>
-      <button wx:if="{{editing}}" class="textAction field" disabled="{{busy}}" bindtap="close">取消编辑</button>
-    </view>
     <view class="row configSearch">
       <input value="{{search}}" placeholder="搜索物品" bindinput="searchItems" />
       <button wx:if="{{search}}" class="textAction" bindtap="clearSearch">清除</button>
@@ -36,7 +14,7 @@
     <view class="row filterRow"><text class="muted">仅显示未到期</text><switch checked="{{onlyUnexpired}}" color="#4086f4" bindchange="activeFilter" /></view>
     <view wx:if="{{!visibleItems.length}}" class="empty">{{search || onlyUnexpired ? '没有符合条件的物品' : '还没有开封物品'}}</view>
     <view wx:else class="panel configList">
-      <view wx:for="{{visibleItems}}" wx:key="id" class="row configItem">
+      <view wx:for="{{visibleItems}}" wx:key="id" class="row configItem" data-id="{{item.id}}" bindtap="editor" hover-class="pressed">
         <text class="configIcon">📦</text>
         <view class="configName">
           <view>{{item.name}}</view>
@@ -45,12 +23,47 @@
           <view wx:if="{{item.state}}" class="muted">{{item.state}}</view>
         </view>
         <view class="row configActions">
-          <button wx:if="{{templateId && item.canSubscribe}}" class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="subscribe">提醒我</button>
-          <button class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="editor">编辑</button>
-          <button class="textAction disableAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="remove">移除</button>
+          <button wx:if="{{templateId && item.canSubscribe}}" class="textAction" data-id="{{item.id}}" disabled="{{busy}}" catchtap="subscribe">提醒我</button>
+          <button class="textAction" data-id="{{item.id}}" disabled="{{busy}}" catchtap="editor">编辑</button>
+          <button class="textAction disableAction" data-id="{{item.id}}" disabled="{{busy}}" catchtap="remove">移除</button>
         </view>
       </view>
     </view>
     <view wx:if="{{items.length && !templateId}}" class="muted reminderNote">到期物品会显示在首页，微信订阅提醒尚未配置。</view>
   </block>
+</view>
+
+<view wx:if="{{babyId && !loading}}" class="managementBar">
+  <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加物品</button>
+</view>
+<view wx:if="{{formOpen}}" class="managementOverlay">
+  <view class="managementBackdrop"></view>
+  <view class="managementDialog" aria-role="dialog" aria-label="{{editing ? '编辑物品' : '添加物品'}}">
+    <view class="row managementHeading">
+      <view class="title">{{editing ? '编辑物品' : '添加物品'}}</view>
+      <text class="muted">{{babyName}}</text>
+    </view>
+    <view class="managementBody configEditor">
+      <view class="fieldTitle">物品名称</view>
+      <input value="{{name}}" data-key="name" maxlength="60" bindinput="field" disabled="{{busy}}" placeholder="输入物品名称" />
+      <view class="field">
+        <view class="fieldTitle">开封时间</view>
+        <view class="row">
+          <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" disabled="{{busy}}" bindchange="field">{{date}} ⌄</picker>
+          <picker mode="time" value="{{time}}" data-key="time" disabled="{{busy}}" bindchange="field">{{time}} ⌄</picker>
+        </view>
+      </view>
+      <view class="field">
+        <view class="fieldTitle">开封后保质期限</view>
+        <view class="row">
+          <input type="number" value="{{life}}" data-key="life" bindinput="field" disabled="{{busy}}" placeholder="按包装标注填写" />
+          <picker range="{{labels}}" value="{{unitIndex}}" disabled="{{busy}}" bindchange="unit">{{labels[unitIndex]}} ⌄</picker>
+        </view>
+      </view>
+    </view>
+    <view class="managementActions">
+      <button disabled="{{busy}}" bindtap="cancelEditor">取消</button>
+      <button class="primary" disabled="{{busy}}" bindtap="save">保存</button>
+    </view>
+  </view>
 </view>

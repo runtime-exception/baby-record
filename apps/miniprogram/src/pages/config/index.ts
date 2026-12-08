@@ -15,14 +15,14 @@ const emojis: Record<string, string[]> = {
 };
 Page({
   onShow() { applyAppearance(this, 'detail'); },
-  data: { babyId: '', kind: '', title: '', label: '', search: '', items: [] as ConfigItem[], visibleItems: [] as ConfigItem[], editing: 0, customIcon: false, name: '', emoji: '', defaultAmount: '', defaultUnit: '',
-    unitOptions, emojiOptions: [] as string[], busy: false, onlyActive: false, error: '' },
+  data: { babyId: '', kind: '', title: '', label: '', search: '', items: [] as ConfigItem[], visibleItems: [] as ConfigItem[], formOpen: false, editing: 0, customIcon: false, name: '', emoji: '', defaultAmount: '', defaultUnit: '',
+    unitOptions, unitIndex: 0, emojiOptions: [] as string[], busy: false, onlyActive: false, error: '' },
   back() { wx.navigateBack(); },
   async onLoad(query: { kind?: string }) {
     const kind = query.kind ?? '';
     if (!Object.prototype.hasOwnProperty.call(titles, kind)) return report(new Error('配置类型无效'));
     this.setData({ kind, title: titles[kind], label: labels[kind], emojiOptions: emojis[kind] });
-    this.close();
+    this.resetEditor();
     await this.refresh();
   },
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
@@ -31,26 +31,34 @@ Page({
       const baby = (await babyContext())?.baby;
       if (!baby || !this.data.kind) return;
       const items = await api<ConfigItem[]>('/' + this.data.kind, 'GET', { includeInactive: true }, baby.id);
+      if (!isCurrentBaby(baby.id)) return;
+      if (this.data.babyId && this.data.babyId !== baby.id) this.resetEditor();
       this.setData({ babyId: baby.id, items, error: '' });
       this.filterItems();
     } catch (error) { this.setData({ items: [], visibleItems: [], error: explain(error) }); }
   },
+  add() {
+    const { babyId, busy } = this.data;
+    if (!busy && babyId && isCurrentBaby(babyId)) this.resetEditor(true);
+  },
   edit(event: WxEvent) {
     const id = Number(event.currentTarget.dataset.id);
     const item = this.data.items.find((value) => value.id === id);
-    if (!item || this.data.busy) return;
+    if (!item || this.data.busy || !isCurrentBaby(this.data.babyId)) return;
+    const defaultUnit = item.defaultUnit ?? (this.data.kind === 'exercise-configs' ? '分钟' : '');
     this.setData({
-      editing: id, name: item.name, emoji: item.emoji ?? '', customIcon: !!item.emoji && !this.data.emojiOptions.includes(item.emoji),
-      defaultAmount: item?.defaultAmount ?? (this.data.kind === 'exercise-configs' ? '1' : ''),
-      defaultUnit: item?.defaultUnit ?? (this.data.kind === 'exercise-configs' ? '分钟' : ''),
+      formOpen: true, editing: id, name: item.name, emoji: item.emoji ?? '', customIcon: !!item.emoji && !this.data.emojiOptions.includes(item.emoji),
+      defaultAmount: item.defaultAmount ?? (this.data.kind === 'exercise-configs' ? '1' : ''),
+      defaultUnit, unitIndex: Math.max(0, unitOptions.findIndex((unit) => unit === defaultUnit)),
     });
-    wx.pageScrollTo({ scrollTop: 0, duration: 180 });
   },
-  close() {
+  cancelEditor() { if (!this.data.busy) this.resetEditor(); },
+  resetEditor(formOpen = false) {
     const exercise = this.data.kind === 'exercise-configs';
     this.setData({
-      editing: 0, name: '', emoji: this.data.emojiOptions[0] ?? '', customIcon: false,
+      formOpen, editing: 0, name: '', emoji: this.data.emojiOptions[0] ?? '', customIcon: false,
       defaultAmount: exercise ? '1' : '', defaultUnit: exercise ? '分钟' : '',
+      unitIndex: unitOptions.indexOf('分钟'),
     });
   },
   searchItems(event: WxInput) { this.setData({ search: event.detail.value }); this.filterItems(); },
@@ -61,12 +69,15 @@ Page({
     this.setData({ visibleItems: items.filter((item) => (!onlyActive || item.isActive) && item.name.toLowerCase().includes(term)) });
   },
   field(event: WxInput) { this.setData({ [String(event.currentTarget.dataset.key)]: event.detail.value }); },
-  unit(event: WxInput) { this.setData({ defaultUnit: unitOptions[Number(event.detail.value)] }); },
+  unit(event: WxInput) {
+    const unitIndex = Number(event.detail.value);
+    this.setData({ unitIndex, defaultUnit: unitOptions[unitIndex] });
+  },
   icon(event: WxEvent) { this.setData({ emoji: String(event.currentTarget.dataset.value), customIcon: false }); },
   custom() { this.setData({ customIcon: true, emoji: '' }); },
   async save() {
     const d = this.data;
-    if (d.busy || !d.babyId || !isCurrentBaby(d.babyId)) return;
+    if (!d.formOpen || d.busy || !d.babyId || !isCurrentBaby(d.babyId)) return;
     if (!d.name.trim()) return report(new Error('请输入名称'));
     const payload = {
       name: d.name.trim(), emoji: d.emoji.trim(),
@@ -75,7 +86,7 @@ Page({
     this.setData({ busy: true });
     try {
       await api('/' + d.kind + (d.editing ? '/' + d.editing : ''), d.editing ? 'PATCH' : 'POST', payload, d.babyId);
-      this.close();
+      this.resetEditor();
       await this.refresh();
     } catch (error) { report(error); }
     finally { this.setData({ busy: false }); }
