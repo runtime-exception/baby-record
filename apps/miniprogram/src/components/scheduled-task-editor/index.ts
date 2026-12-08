@@ -2,8 +2,8 @@ import type { FoodVo, SupplementConfigVo } from '@baby-record/shared';
 import { api, explain, isCurrentBaby, report } from '../../lib/api';
 import { ScheduledTask, TaskKind } from '../../lib/scheduled-tasks';
 
-type FoodChoice = Pick<FoodVo, 'id' | 'name' | 'emoji'>;
-type SupplementChoice = Pick<SupplementConfigVo, 'id' | 'name' | 'emoji' | 'defaultAmount' | 'defaultUnit'>;
+type FoodChoice = Pick<FoodVo, 'id' | 'name' | 'emoji' | 'isActive'>;
+type SupplementChoice = Pick<SupplementConfigVo, 'id' | 'name' | 'emoji' | 'defaultAmount' | 'defaultUnit' | 'isActive'>;
 type ChoiceRow = FoodChoice & { selected: boolean };
 
 Component({
@@ -12,6 +12,7 @@ Component({
     babyId: { type: String, value: '' },
     babyName: { type: String, value: '' },
     task: { type: Object, value: null as ScheduledTask | null },
+    embedded: { type: Boolean, value: false },
   },
   data: {
     optionsBabyId: '', loading: true, error: '', busy: false,
@@ -35,12 +36,18 @@ Component({
       if (!babyId || !isCurrentBaby(babyId)) return;
       this.setData({ optionsBabyId: babyId, loading: true, error: '', choiceOpen: false, choiceOptions: [] });
       try {
+        const query = this.data.task ? { includeInactive: true } : undefined;
         const [supplements, foods] = await Promise.all([
-          api<SupplementChoice[]>('/supplement-configs', 'GET', undefined, babyId),
-          api<FoodChoice[]>('/foods', 'GET', undefined, babyId),
+          api<SupplementChoice[]>('/supplement-configs', 'GET', query, babyId),
+          api<FoodChoice[]>('/foods', 'GET', query, babyId),
         ]);
         if (this.data.babyId !== babyId || !isCurrentBaby(babyId)) return;
-        this.setData({ supplements, foods, loading: false });
+        const { task } = this.data;
+        this.setData({
+          supplements: supplements.filter((item) => item.isActive || item.id === task?.supplementConfigId),
+          foods: foods.filter((item) => item.isActive || task?.foodIds.includes(item.id)),
+          loading: false,
+        });
         this.reset();
       } catch (error) {
         if (this.data.babyId === babyId) this.setData({ error: explain(error), loading: false });
@@ -48,13 +55,11 @@ Component({
     },
     reset() {
       const { task, supplements, foods } = this.data;
-      const activeFoodIds = new Set(foods.map((food) => food.id));
-      const missingFoods = task?.foodIds.some((id) => !activeFoodIds.has(id));
       this.setData({
         kind: task?.kind ?? 'SUPPLEMENT', time: task?.time ?? '12:00', amount: task?.amount ?? '',
         unit: task?.unit ?? '', remark: task?.remark ?? '',
         supplement: supplements.find((item) => item.id === task?.supplementConfigId) ?? null,
-        selectedFoods: missingFoods ? [] : foods.filter((food) => task?.foodIds.includes(food.id)),
+        selectedFoods: foods.filter((food) => task?.foodIds.includes(food.id)),
         choiceOpen: false, choiceOptions: [],
       });
     },
@@ -101,6 +106,9 @@ Component({
       const foodIds = d.selectedFoods.map((item) => item.id);
       if (d.kind === 'SUPPLEMENT' ? !supplement?.id : !foodIds.length) {
         return report(new Error(d.kind === 'SUPPLEMENT' ? '请选择补剂' : '请选择至少一种辅食'));
+      }
+      if (d.kind === 'SUPPLEMENT' ? !supplement?.isActive : d.selectedFoods.some((item) => !item.isActive)) {
+        return report(new Error('所选配置已停用，请重新选择后保存'));
       }
       const payload = d.kind === 'SUPPLEMENT' && supplement
         ? { ...common, supplementConfigId: supplement.id, amount: d.amount.trim(), unit: d.unit.trim() }

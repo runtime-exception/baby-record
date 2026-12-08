@@ -30,13 +30,13 @@ function filterItems(items: DisplayItem[], search: string, onlyUnexpired: boolea
 Page({
   data: { babyId: '', target: '', babyName: '', templateId: '', items: [] as DisplayItem[],
     search: '', onlyUnexpired: false, visibleItems: [] as DisplayItem[],
-    editing: 0, name: '', date: '', time: '', today: '', life: '', unitIndex: 1, labels,
+    formOpen: false, editing: 0, name: '', date: '', time: '', today: '', life: '', unitIndex: 1, labels,
     busy: false, loading: true, error: '' },
   refreshRevision: 0,
   timer: undefined as number | undefined,
   onLoad(query: { babyId?: string }) {
     this.setData({ target: query.babyId || '' });
-    this.close();
+    this.resetEditor();
   },
   onShow() {
     applyAppearance(this, 'detail');
@@ -63,7 +63,7 @@ Page({
       if (!context || version !== this.refreshRevision) return;
       const baby = target ? context.list.find((b) => b.id === target) : context.baby;
       if (!baby) throw new Error('当前账号无法查看这个宝宝的物品');
-      if (this.data.babyId && this.data.babyId !== baby.id) this.close();
+      if (this.data.babyId && this.data.babyId !== baby.id) this.resetEditor();
       selectBaby(baby.id);
       const result = await api<{ items: Item[]; templateId: string | null }>('/opened-items', 'GET', undefined, baby.id);
       if (version !== this.refreshRevision) return;
@@ -75,19 +75,23 @@ Page({
       if (version === this.refreshRevision) this.setData({ loading: false, error: explain(error), items: [], visibleItems: [] });
     }
   },
+  add() {
+    const { babyId, busy } = this.data;
+    if (!busy && babyId && isCurrentBaby(babyId)) this.resetEditor(true);
+  },
   editor(event: WxEvent) {
-    if (this.data.busy) return;
+    if (this.data.busy || !isCurrentBaby(this.data.babyId)) return;
     const item = this.data.items.find((i) => i.id === Number(event.currentTarget.dataset.id));
     if (!item) return;
     const opened = new Date(item.openedAt);
-    this.setData({ editing: item.id, name: item.name,
+    this.setData({ formOpen: true, editing: item.id, name: item.name,
       life: String(item.shelfLife), unitIndex: units.indexOf(item.unit),
       date: dateString(opened), time: timeString(opened) });
-    wx.pageScrollTo({ scrollTop: 0, duration: 180 });
   },
-  close() {
+  cancelEditor() { if (!this.data.busy) this.resetEditor(); },
+  resetEditor(formOpen = false) {
     const now = new Date();
-    this.setData({ editing: 0, name: '', life: '', unitIndex: 1, date: dateString(now), time: timeString(now) });
+    this.setData({ formOpen, editing: 0, name: '', life: '', unitIndex: 1, date: dateString(now), today: dateString(now), time: timeString(now) });
   },
   searchItems(event: WxInput) { this.setSearch(event.detail.value); },
   clearSearch() { this.setSearch(''); },
@@ -101,8 +105,8 @@ Page({
   field(event: WxInput) { this.setData({ [String(event.currentTarget.dataset.key)]: event.detail.value }); },
   unit(event: WxInput) { this.setData({ unitIndex: Number(event.detail.value) }); },
   async save() {
-    const { busy, babyId, editing, date, time, life, name, unitIndex } = this.data;
-    if (busy || !babyId || !isCurrentBaby(babyId)) return;
+    const { formOpen, busy, babyId, editing, date, time, life, name, unitIndex } = this.data;
+    if (!formOpen || busy || !babyId || !isCurrentBaby(babyId)) return;
     if (!name.trim()) return report(new Error('请输入物品名称'));
     if (!/^[1-9]\d*$/.test(life)) return report(new Error('请输入正整数保质期限'));
     this.setData({ busy: true });
@@ -111,7 +115,7 @@ Page({
       if (Date.parse(openedAt) > Date.now()) throw new Error('开封时间不能晚于现在');
       await api('/opened-items' + (editing ? '/' + editing : ''), editing ? 'PATCH' : 'POST',
         { name: name.trim(), openedAt, shelfLife: Number(life), unit: units[unitIndex] }, babyId);
-      this.close();
+      this.resetEditor();
       await this.refresh();
     } catch (error) { report(error); }
     finally { this.setData({ busy: false }); }
@@ -143,7 +147,7 @@ Page({
     try {
       if (!await confirm('移除物品', '移除「' + item.name + '」并停止这件物品的到期提醒？') || !isCurrentBaby(babyId)) return;
       await api('/opened-items/' + item.id, 'DELETE', undefined, babyId);
-      if (this.data.editing === item.id) this.close();
+      if (this.data.editing === item.id) this.resetEditor();
       await this.refresh();
     } catch (error) { report(error); }
     finally { this.setData({ busy: false }); }
