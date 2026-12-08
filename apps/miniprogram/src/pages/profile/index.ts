@@ -481,8 +481,11 @@ Page({
     if (!baby?.membership.isAdmin || !isCurrentBaby(baby.id) || !editor.open || editor.saving) return;
     const scope = revision();
     this.avatarDragStart = null;
-    this.setData({ avatarEditor: { ...editor, saving: true }, avatarUploading: true });
     try {
+      await new Promise<void>((resolve) => {
+        this.setData({ avatarEditor: { ...editor, saving: true }, avatarUploading: true }, resolve);
+      });
+      if (this.disposed || revision() !== scope) return;
       const file = await prepareAvatar(editor.path, {
         viewport: editor.viewport,
         offsetX: editor.offsetX,

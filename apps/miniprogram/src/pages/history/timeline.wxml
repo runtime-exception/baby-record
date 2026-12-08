@@ -9,16 +9,14 @@
         <view class="dateValue"><text>{{endDate}}</text><view class="dateGlyph"></view></view>
       </picker>
     </view>
-    <scroll-view scroll-x class="filterScroll">
-      <view class="filters">
-        <button class="chip {{selected === 'all' ? 'selected' : ''}}" data-kind="all" bindtap="chooseFilter">全部</button>
-        <button wx:for="{{filters}}" wx:key="kind" class="chip {{selected === item.kind ? 'selected' : ''}}" data-kind="{{item.kind}}" bindtap="chooseFilter">{{item.label}}</button>
-      </view>
-    </scroll-view>
+    <view class="filters">
+      <button class="chip {{!selectedKinds.length ? 'selected' : ''}}" bindtap="showAllRecords">全部</button>
+      <button class="chip {{selectedKinds.length ? 'selected' : ''}}" bindtap="openFilters">筛选<text wx:if="{{selectedKinds.length}}">（{{selectedKinds.length}}）</text></button>
+    </view>
   </view>
   <view class="empty" wx:if="{{loading}}">加载中…</view>
   <button class="error" wx:elif="{{error}}" bindtap="refresh">{{error}} · 点击重试</button>
-  <view class="empty" wx:elif="{{!filtered.length}}">暂无记录</view>
+  <view class="empty" wx:elif="{{!filtered.length}}">{{selectedKinds.length ? '没有符合筛选条件的记录' : '暂无记录'}}</view>
   <view wx:else class="timeline">
     <view wx:for="{{filtered}}" wx:key="key" class="timelineRow {{item.kind}}">
       <view class="timelineRail">
@@ -34,6 +32,26 @@
           </view>
         </view>
         <view wx:if="{{item.detail || item.creator}}" class="timelineDetail">{{item.detail}}<text wx:if="{{item.detail && item.creator}}"> · </text>{{item.creator}}</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{filterOpen}}" class="recordCreationLayer">
+    <view class="creationBackdrop visible" bindtap="cancelFilters" catchtouchmove="viewSheet"></view>
+    <view class="recordTypesPosition">
+      <view class="recordCreationSurface recordTypes filterTypes expanded" aria-role="dialog" aria-label="筛选记录">
+        <view class="title">筛选记录</view>
+        <scroll-view class="recordTypesScroll" scroll-y>
+          <view class="recordTypesGrid">
+            <button wx:for="{{filters}}" wx:key="kind" class="filterOption {{draftKinds[item.kind] ? 'selected' : ''}}" data-kind="{{item.kind}}" aria-pressed="{{!!draftKinds[item.kind]}}" bindtap="toggleFilterKind">
+              <text class="shortcutIcon">{{item.icon}}</text>{{item.label}}
+              <text wx:if="{{draftKinds[item.kind]}}" class="filterCheck" aria-hidden="true">✓</text>
+            </button>
+          </view>
+        </scroll-view>
+        <view class="filterActions">
+          <button class="filterCancel" bindtap="cancelFilters">取消</button>
+          <button class="primary" bindtap="applyFilters">确定</button>
+        </view>
       </view>
     </view>
   </view>

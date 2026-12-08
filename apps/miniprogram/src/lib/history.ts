@@ -2,7 +2,7 @@ import { applyAppearance } from './appearance';
 import type { DailyRecords, GrowthRecordVo, PaginatedResult } from '@baby-record/shared';
 import { api, babyContext, explain, report } from './api';
 import { confirm, dateString } from './format';
-import { openRecord, recordKinds, recordOptions, timeline, type TimelineItem } from './timeline';
+import { openRecord, recordKinds, recordOptions, timeline, type RecordKind, type TimelineItem } from './timeline';
 
 const creationDuration = 280;
 
@@ -22,7 +22,8 @@ function collapseTo(anchor: WxRect, panel: WxRect) {
 
 export function registerHistory(isRecordTab: boolean) {
   Page({
-    data: { filters: recordKinds, selected: 'all', startDate: dateString(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), endDate: dateString(),
+    data: { filters: recordKinds, selectedKinds: [] as RecordKind[], draftKinds: {} as Partial<Record<RecordKind, boolean>>, filterOpen: false,
+      startDate: dateString(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), endDate: dateString(),
       today: dateString(), records: [] as TimelineItem[], filtered: [] as (TimelineItem & { dateLabel: string })[], loading: false, error: '', detail: null as TimelineItem | null,
       recordOptions, typeMounted: false, typeOpen: false, typeStyle: '', formEntry: '', formOpen: false, formStyle: '' },
     active: 0,
@@ -40,7 +41,7 @@ export function registerHistory(isRecordTab: boolean) {
     onHide() {
       this.active++;
       this.resetCreation();
-      this.setData({ records: [], filtered: [], detail: null });
+      this.setData({ records: [], filtered: [], detail: null, filterOpen: false, draftKinds: {} });
     },
     onUnload() { this.active++; this.creationRevision++; },
     resetCreation() {
@@ -143,14 +144,35 @@ export function registerHistory(isRecordTab: boolean) {
       } finally { if (request === this.active) this.setData({ loading: false }); }
     },
     filter() {
-      const { selected, records } = this.data;
-      const filtered = selected === 'all' ? records : records.filter((item) => item.kind === selected);
+      const { selectedKinds, records } = this.data;
+      const selected = new Set<string>(selectedKinds);
+      const filtered = selected.size ? records.filter((item) => selected.has(item.kind)) : records;
       this.setData({ filtered: filtered.map((item, index) => {
         const [, month, day] = item.date.split('-');
         return { ...item, dateLabel: index === 0 || filtered[index - 1].date !== item.date ? Number(month) + '月' + Number(day) + '日' : '' };
       }) });
     },
-    chooseFilter(event: WxEvent) { this.setData({ selected: String(event.currentTarget.dataset.kind) }); this.filter(); },
+    openFilters() {
+      const draftKinds = Object.fromEntries(this.data.selectedKinds.map((kind) => [kind, true]));
+      this.setData({ filterOpen: true, draftKinds });
+    },
+    toggleFilterKind(event: WxEvent) {
+      const kind = recordKinds.find((entry) => entry.kind === event.currentTarget.dataset.kind)?.kind;
+      if (!kind || !this.data.filterOpen) return;
+      const { draftKinds } = this.data;
+      this.setData({ draftKinds: { ...draftKinds, [kind]: !draftKinds[kind] } });
+    },
+    cancelFilters() { this.setData({ filterOpen: false, draftKinds: {} }); },
+    applyFilters() {
+      if (!this.data.filterOpen) return;
+      const selectedKinds = recordKinds.filter(({ kind }) => this.data.draftKinds[kind]).map(({ kind }) => kind);
+      this.setData({ selectedKinds, filterOpen: false, draftKinds: {} });
+      this.filter();
+    },
+    showAllRecords() {
+      this.setData({ selectedKinds: [] });
+      this.filter();
+    },
     chooseDate(event: WxInput) {
       this.customDates = true;
       const value = event.detail.value;

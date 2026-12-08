@@ -13,7 +13,6 @@
         bindtap="openSwitcher"
       ></view>
       <view class="panel profileHero profileHeroMain" style="margin-right: {{stackReserve}}rpx; background: {{heroTheme}};" bindtap="openSwitcher" hover-class="pressed">
-        <button class="heroEditCircle" wx:if="{{baby.membership.isAdmin}}" catchtap="edit" aria-label="编辑宝宝">✎</button>
         <view class="row heroTop">
           <view class="portrait" catchtap="chooseAvatar">
             <image wx:if="{{avatar}}" class="avatar" src="{{avatar}}" mode="aspectFill" />
@@ -24,6 +23,7 @@
             <view class="heroNameLine">
               <text class="title heroName">{{displayName}}</text>
               <text class="heroBadge">{{gender}}</text>
+              <button class="heroEditCircle" wx:if="{{baby.membership.isAdmin}}" catchtap="edit" aria-label="编辑宝宝">✎</button>
             </view>
             <view class="heroCaption heroBirthday">出生 {{baby.birthday}}</view>
           </view>
@@ -178,5 +178,5 @@
       </view>
     </view>
   </view>
-  <canvas canvas-id="avatarCanvas" class="avatarCanvas" />
+  <canvas wx:if="{{avatarEditor.saving}}" canvas-id="avatarCanvas" class="avatarCanvas" />
 </view>

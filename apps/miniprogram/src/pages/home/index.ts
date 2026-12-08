@@ -55,6 +55,15 @@ interface SwitchCard {
 }
 
 const SWITCHER_ANIMATION_MS = 280;
+const DEFAULT_INTRO_PADDING = '166rpx';
+
+function babyIntroPadding() {
+  const menu = wx.getMenuButtonBoundingClientRect?.();
+  const { windowWidth } = wx.getWindowInfo();
+  if (!menu?.width || !(menu.left > 0 && menu.left < windowWidth)) return DEFAULT_INTRO_PADDING;
+  const screenPadding = 38 * windowWidth / 750;
+  return Math.max(0, Math.ceil(windowWidth - menu.left + 8 - screenPadding)) + 'px';
+}
 
 function switcherStyle(avatar: WxRect, count: number) {
   const { windowWidth, windowHeight, statusBarHeight } = wx.getWindowInfo();
@@ -108,13 +117,18 @@ Page({
   data: {
     baby: null as MemberBaby | null, avatar: '', quick: homeShortcuts, error: '', loading: true,
     cards: [] as ReturnType<typeof dashboardCards>, summary: null as DashboardData | null,
-    growth: '', allergyHeadline: '', showAllergy: false,
+    growth: '', introPadding: DEFAULT_INTRO_PADDING, allergyHeadline: '', showAllergy: false,
     list: [] as MemberBaby[], switcherOpen: false, switcherExpanded: false,
     switcherStyle: '', switchCards: [] as SwitchCard[],
   },
   active: 0,
   switcherRevision: 0,
-  onShow() { applyAppearance(this, 'tab'); void this.refresh(); },
+  onShow() {
+    applyAppearance(this, 'tab');
+    this.setData({ introPadding: babyIntroPadding() });
+    void this.refresh();
+  },
+  onResize() { this.setData({ introPadding: babyIntroPadding() }); },
   onHide() {
     this.active++;
     this.switcherRevision++;

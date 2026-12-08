@@ -199,7 +199,7 @@ pnpm dev
    WECHAT_APP_ID=wx你的AppID pnpm build:miniprogram
    ```
 
-3. 安装并打开微信开发者工具，导入生成的 `apps/miniprogram/dist`，在模拟器中编译并测试登录。构建会生成 `project.config.json`，默认连 `http://localhost:3000/api/v1`，并关闭本地 API 域名校验。
+3. 安装并打开微信开发者工具，导入生成的 `apps/miniprogram/dist`，在模拟器中编译并测试登录。构建会生成 `project.config.json`，默认连接 `https://baby-new.pixellife.fun/api/v1` 并开启域名校验。联调本机后端时，构建时传入 `MINIPROGRAM_API_BASE_URL=http://localhost:3000/api/v1`，该构建会关闭域名校验。
 4. 在 `apps/miniprogram/src` 修改代码，重新运行构建命令，再在开发者工具中编译。修改后端端口、API 前缀或联调目标时，构建时传入完整的 `MINIPROGRAM_API_BASE_URL`。构建脚本允许 `localhost` 和 `127.0.0.1` 使用 HTTP，其他主机使用 HTTPS。
 
 #### 小程序真机与体验版联调

@@ -3,13 +3,16 @@
   <view wx:if="{{loading && !baby}}" class="empty">加载中…</view>
   <button wx:if="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
   <block wx:if="{{baby}}">
-    <view class="babyIntro">
+    <view class="babyIntro" style="padding-right: {{introPadding}};">
       <view class="avatarTrigger" bindtap="openSwitcher" hover-class="pressed" aria-role="button" aria-label="切换宝宝">
         <image wx:if="{{avatar}}" class="avatar" src="{{avatar}}" mode="aspectFill" />
         <view wx:else class="avatar avatarFallback">👶</view>
       </view>
       <view class="babyIdentity">
-        <view class="heading">{{baby.nickname || baby.name}}（{{baby.age.totalMonths}}个月{{baby.age.days}}天）</view>
+        <view class="heading babyHeading">
+          <text class="babyHeadingName">{{baby.nickname || baby.name}}</text>
+          <text class="babyHeadingAge">（{{baby.age.totalMonths}}个月{{baby.age.days}}天）</text>
+        </view>
         <view wx:if="{{growth}}" class="subtitle">{{growth}}</view>
       </view>
     </view>
