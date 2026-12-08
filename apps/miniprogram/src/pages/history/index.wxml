@@ -1,4 +1,4 @@
-<page-meta page-style="{{appearanceStyle}}{{typeMounted ? ';overflow:hidden' : ''}}" />
+<page-meta page-style="{{appearanceStyle}}{{typeMounted || filterOpen ? ';overflow:hidden' : ''}}" />
 <view class="screen tabScreen recordTimelineScreen">
   <view class="heading pageIntro">记录</view>
   <include src="./timeline.wxml" />

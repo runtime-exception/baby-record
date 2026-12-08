@@ -1,2 +1,2 @@
-// 构建时替换为当前小程序环境的 API 地址。
-export const apiBase = 'http://localhost:3000/api/v1';
+// 构建时可通过 MINIPROGRAM_API_BASE_URL 覆盖。
+export const apiBase = 'https://baby-new.pixellife.fun/api/v1';

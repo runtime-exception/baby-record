@@ -2,7 +2,6 @@
 .profileHero { position: relative; color: #fff; padding: 38rpx; }
 .profileHeroMain { z-index: 10; }
 .babyStack .profileHero { margin-top: 0; }
-.babyStack .heroTop { padding-right: 76rpx; }
 .babyStackCard { position: absolute; overflow: hidden; box-sizing: border-box; margin: 0; padding: 0; transform: translateZ(0); }
 .profileHero .heroTop { justify-content: flex-start; gap: 24rpx; }
 .portrait { position: relative; flex: none; overflow: hidden; border-radius: 50%; }
@@ -11,7 +10,9 @@
 .profileName { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .profileIdentity { flex: 1; min-width: 0; }
 .heroNameLine { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx; }
+.profileHeroMain .heroNameLine { flex-wrap: nowrap; }
 .heroName { max-width: 100%; overflow-wrap: anywhere; }
+.profileHeroMain .heroName { min-width: 0; }
 .heroBirthday { margin-top: 8rpx; }
 .heroCaption { font-size: calc(var(--font, 30rpx) - 4rpx); color: #ffffffe0; }
 .heroBadge { width: auto; flex: none; border-radius: 50rpx; padding: 8rpx 15rpx; font-size: 22rpx; white-space: nowrap; color: #fff; background: #ffffff36; }
@@ -21,7 +22,7 @@
 .ageLine text, .ageBlock .heroCaption { white-space: nowrap; }
 .ageNumber { font-size: calc(var(--font, 30rpx) + 38rpx); font-weight: 700; color: #fff; margin-right: 8rpx; }
 .heroGrowth { display: flex; flex: none; flex-direction: column; align-items: flex-start; gap: 4rpx; margin-left: auto; color: #ffffffe8; font-size: calc(var(--font, 30rpx) - 6rpx); line-height: 1.35; text-align: left; white-space: nowrap; }
-button.heroEditCircle { position: absolute; top: 28rpx; right: 28rpx; z-index: 2; display: flex; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; margin: 0; padding: 0; border-radius: 50%; color: #3474db; background: #ffffffeb; box-shadow: 0 6rpx 18rpx rgba(26,62,115,.18); line-height: 1; font-size: 30rpx; }
+button.heroEditCircle { display: flex; flex: none; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; margin: 0 0 0 auto; padding: 0; border-radius: 50%; color: #3474db; background: #ffffffeb; box-shadow: 0 6rpx 18rpx rgba(26,62,115,.18); line-height: 1; font-size: 30rpx; }
 .stackSwitcherBackdrop {
   position: fixed;
   z-index: 30;
@@ -118,7 +119,8 @@ button.switchClose { width: auto; padding: 6rpx 0; color: var(--muted); backgrou
 }
 .avatarEditorCancel { color: var(--muted); background: var(--input); }
 .avatarEditorConfirm { color: #fff; background: #3474db; }
-.avatarCanvas { position: fixed; left: 0; top: 0; width: 512px; height: 512px; opacity: 0; z-index: -1; pointer-events: none; }
+/* Keep the native export canvas outside the visible page. */
+.avatarCanvas { position: absolute; left: -512px; top: 0; width: 512px; height: 512px; }
 .profileCaption { margin: 32rpx 0 16rpx; }
 .profileCaption + .panel { margin-top: 0; }
 .profileItem { display: flex; align-items: center; gap: 20rpx; }

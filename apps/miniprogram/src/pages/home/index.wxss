@@ -1,7 +1,10 @@
-.babyIntro { display: flex; align-items: center; gap: 22rpx; margin-bottom: 48rpx; padding-right: 166rpx; min-height: 108rpx; }
+.babyIntro { display: flex; align-items: center; gap: 22rpx; margin-bottom: 48rpx; min-height: 108rpx; }
 .babyIntro .avatar { width: 100rpx; height: 100rpx; border: 5rpx solid var(--card); background: #cfe8ff; }
 .avatarTrigger { position: relative; flex: none; overflow: hidden; border-radius: 50%; }
-.babyIdentity { min-width: 0; overflow-wrap: break-word; }
+.babyIdentity { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.babyHeading { display: flex; align-items: baseline; white-space: nowrap; }
+.babyHeadingName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.babyHeadingAge { flex: none; font-size: calc(var(--font, 30rpx) + 4rpx); }
 .babyIdentity .subtitle { line-height: 1.45; }
 .dashboardCard { padding: 38rpx; --tone: var(--muted); }
 .dashboardCardHeader .muted { flex: 1; display: flex; align-items: center; gap: 12rpx; }

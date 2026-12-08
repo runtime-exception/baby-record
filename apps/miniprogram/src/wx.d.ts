@@ -82,6 +82,7 @@ declare const wx: {
   setNavigationBarColor(options: { backgroundColor: string; frontColor: '#ffffff' | '#000000' }): void;
   setTabBarStyle(options: { backgroundColor: string; color: string; selectedColor: string; borderStyle: 'black' | 'white' }): void;
   getWindowInfo(): { windowWidth: number; windowHeight: number; statusBarHeight?: number };
+  getMenuButtonBoundingClientRect?(): WxRect;
   createSelectorQuery(): WxSelectorQuery;
   createCanvasContext(id: string): WxCanvas;
   getImageInfo(options: { src: string; success: (info: WxImageInfo) => void; fail: (error: WxError) => void }): void;

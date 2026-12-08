@@ -1,4 +1,4 @@
-<page-meta page-style="{{appearanceStyle}}" />
+<page-meta page-style="{{appearanceStyle}}{{filterOpen ? ';overflow:hidden' : ''}}" />
 <view class="screen detailScreen historyDetail">
   <view class="detailHeader">
     <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>

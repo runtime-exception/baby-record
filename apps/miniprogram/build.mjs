@@ -8,9 +8,9 @@ const source = join(root, 'src');
 const output = join(root, 'dist');
 const shared = join(output, 'lib/shared.js');
 const appId = process.env.WECHAT_APP_ID || 'touristappid';
-const configuredApi = process.env.MINIPROGRAM_API_BASE_URL || 'http://localhost:3000/api/v1';
-const api = new URL(configuredApi);
-if (api.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(api.hostname)) {
+const configuredApi = process.env.MINIPROGRAM_API_BASE_URL;
+const api = configuredApi ? new URL(configuredApi) : undefined;
+if (api && api.protocol !== 'https:' && !(api.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(api.hostname))) {
   throw new Error('MINIPROGRAM_API_BASE_URL 必须使用 HTTPS');
 }
 
@@ -43,9 +43,11 @@ async function emit(directory) {
 
 await emit(source);
 await compile(resolve(root, '../../packages/shared/src/index.ts'), shared);
-await writeFile(join(output, 'lib/config.js'), 'exports.apiBase = ' + JSON.stringify(api.href.replace(/\/$/, '')) + ';\n');
+if (api) {
+  await writeFile(join(output, 'lib/config.js'), 'exports.apiBase = ' + JSON.stringify(api.href.replace(/\/$/, '')) + ';\n');
+}
 await writeFile(join(output, 'project.config.json'), JSON.stringify({
   appid: appId, projectname: '宝宝成长记录', compileType: 'miniprogram', miniprogramRoot: './',
-  setting: { es6: true, minified: true, urlCheck: api.protocol === 'https:' },
+  setting: { es6: true, minified: true, urlCheck: !api || api.protocol === 'https:' },
 }, null, 2));
 console.log(output);

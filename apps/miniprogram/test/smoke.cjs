@@ -24,6 +24,18 @@ function templateWithIncludes(file) {
     templateWithIncludes(join(dirname(file), include)));
 }
 
+function loadPage(name) {
+  const path = require.resolve('../dist/pages/' + name + '/index.js');
+  const originalPage = global.Page;
+  let page;
+  global.Page = (value) => { page = value; };
+  delete require.cache[path];
+  try { require(path); }
+  finally { global.Page = originalPage; }
+  page.setData = (patch) => Object.assign(page.data, patch);
+  return page;
+}
+
 test('the native package registers all declared pages and their template events', () => {
   const manifest = require('../dist/app.json');
   assert.equal(manifest.lazyCodeLoading, 'requiredComponents');
@@ -45,6 +57,16 @@ test('the native package registers all declared pages and their template events'
   }
 });
 
+test('the packaged API uses the deployed HTTPS endpoint unless a build override is supplied', () => {
+  const { apiBase } = require('../dist/lib/config.js');
+  const configuredApi = process.env.MINIPROGRAM_API_BASE_URL;
+  const expectedApi = configuredApi
+    ? new URL(configuredApi).href.replace(/\/$/, '')
+    : 'https://baby-new.pixellife.fun/api/v1';
+  assert.equal(apiBase, expectedApi);
+  assert.equal(require('../dist/project.config.json').setting.urlCheck, expectedApi.startsWith('https:'));
+});
+
 test('onboarding offers baby creation and the package omits existing-baby binding', () => {
   const manifest = require('../dist/app.json');
   assert.ok(!manifest.pages.includes('pages/family/index'));
@@ -53,6 +75,77 @@ test('onboarding offers baby creation and the package omits existing-baby bindin
   const onboarding = readFileSync(join(root, 'pages/onboarding/index.wxml'), 'utf8');
   assert.match(onboarding, /bindtap="add"/);
   assert.doesNotMatch(onboarding, /绑定已有宝宝|bindtap="bind"/);
+});
+
+test('record filtering applies multiple categories only on confirmation and can return to all records', () => {
+  const template = templateWithIncludes(join(root, 'pages/history/index.wxml'));
+  assert.match(template, /bindtap="openFilters">筛选/);
+  assert.doesNotMatch(template, /scroll-x/);
+  const history = loadPage('history');
+  const records = [
+    { key: 'diaper-1', kind: 'diaper', date: '2026-12-08' },
+    { key: 'feeding-1', kind: 'feeding', date: '2026-12-08' },
+    { key: 'sleep-1', kind: 'sleep', date: '2026-12-08' },
+    { key: 'feeding-2', kind: 'feeding', date: '2026-12-07' },
+    { key: 'temperature-1', kind: 'temperature', date: '2026-12-06' },
+  ];
+  history.setData({ records });
+  history.filter();
+  const choose = (kind) => history.toggleFilterKind({ currentTarget: { dataset: { kind } } });
+  const keys = () => history.data.filtered.map((record) => record.key);
+
+  history.openFilters();
+  choose('feeding');
+  choose('sleep');
+  assert.deepEqual(keys(), records.map((record) => record.key));
+  history.applyFilters();
+  assert.deepEqual(keys(), ['feeding-1', 'sleep-1', 'feeding-2']);
+  assert.deepEqual(history.data.filtered.map((record) => record.dateLabel), ['12月8日', '', '12月7日']);
+  history.applyFilters();
+  assert.deepEqual(keys(), ['feeding-1', 'sleep-1', 'feeding-2']);
+
+  history.openFilters();
+  choose('feeding');
+  choose('temperature');
+  history.cancelFilters();
+  assert.deepEqual(keys(), ['feeding-1', 'sleep-1', 'feeding-2']);
+
+  history.openFilters();
+  assert.equal(history.data.draftKinds.feeding, true);
+  choose('feeding');
+  choose('sleep');
+  history.applyFilters();
+  assert.deepEqual(keys(), records.map((record) => record.key));
+
+  history.openFilters();
+  choose('temperature');
+  history.applyFilters();
+  assert.deepEqual(keys(), ['temperature-1']);
+  history.showAllRecords();
+  assert.deepEqual(keys(), records.map((record) => record.key));
+});
+
+test('the home baby header reserves space using the current WeChat menu button position', (t) => {
+  const home = loadPage('home');
+  const originalWx = global.wx;
+  let windowWidth = 440;
+  let menuLeft = 347;
+  global.wx = {
+    ...originalWx,
+    getWindowInfo: () => ({ windowWidth, statusBarHeight: 57 }),
+    getMenuButtonBoundingClientRect: () => ({ left: menuLeft, width: 86 }),
+    setTabBarStyle: () => {},
+  };
+  t.after(() => { global.wx = originalWx; });
+  t.mock.method(home, 'refresh', async () => {});
+
+  home.onShow();
+  assert.equal(home.data.introPadding, '79px');
+
+  windowWidth = 375;
+  menuLeft = 280;
+  home.onResize();
+  assert.equal(home.data.introPadding, '84px');
 });
 
 test('login stores the bearer session and switching babies discards earlier responses', async () => {
@@ -153,12 +246,27 @@ test('avatar preparation exports the dragged and zoomed crop or reports failure'
   await assert.rejects(prepareAvatar(original, crop), /头像裁剪失败/);
 });
 
+test('the avatar export canvas only mounts during saving and sits outside the viewport', () => {
+  const template = templateWithIncludes(join(root, 'pages/profile/index.wxml'));
+  const styles = readFileSync(join(root, 'pages/profile/index.wxss'), 'utf8');
+  const canvas = template.match(/<canvas\b[^>]*canvas-id="avatarCanvas"[^>]*>/)?.[0];
+  assert.ok(canvas);
+  assert.match(canvas, /wx:if="{{avatarEditor\.saving}}"/);
+  const rule = styles.match(/\.avatarCanvas\s*{([^}]+)}/)?.[1];
+  assert.ok(rule);
+  assert.match(rule, /position:\s*absolute\s*;/);
+  const left = Number(rule.match(/\bleft:\s*(-?\d+)px\s*;/)?.[1]);
+  const width = Number(rule.match(/\bwidth:\s*(\d+)px\s*;/)?.[1]);
+  assert.ok(left + width <= 0, 'the canvas must sit entirely to the left of the page');
+});
+
 test('the profile keeps the card during photo selection and can save or cancel repeatedly', async (t) => {
   const profilePath = require.resolve('../dist/pages/profile/index.js');
   delete require.cache[profilePath];
   let profile;
   let picker;
   let uploads = 0;
+  let canvasReady = false;
   const originalPage = global.Page;
   global.Page = (definition) => { profile = definition; };
   t.after(() => { global.Page = originalPage; });
@@ -166,7 +274,18 @@ test('the profile keeps the card during photo selection and can save or cancel r
   const baby = { id: 'avatar-sample', membership: { isAdmin: true } };
   selectBaby(baby.id);
   Object.assign(profile.data, { baby, avatar: 'existing.jpg' });
-  profile.setData = (patch) => Object.assign(profile.data, patch);
+  profile.setData = (patch, done) => {
+    if (patch.avatarEditor) canvasReady = false;
+    Object.assign(profile.data, patch);
+    if (patch.avatarEditor?.saving) {
+      setImmediate(() => {
+        canvasReady = true;
+        done?.();
+      });
+    } else {
+      done?.();
+    }
+  };
   t.mock.method(profile, 'refresh', async () => assert.fail('opening the picker must not reload the profile'));
   const originalWx = global.wx;
   t.after(() => { global.wx = originalWx; });
@@ -176,7 +295,10 @@ test('the profile keeps the card during photo selection and can save or cancel r
     getWindowInfo: () => ({ windowWidth: 390 }),
     setTabBarStyle: () => {},
     getImageInfo: ({ success }) => success({ path: 'picked.jpg', width: 800, height: 600 }),
-    createCanvasContext: () => ({ drawImage: () => {}, draw: (_reserve, done) => done() }),
+    createCanvasContext: () => {
+      assert.ok(canvasReady, 'the crop must wait for the native canvas to render');
+      return { drawImage: () => {}, draw: (_reserve, done) => done() };
+    },
     canvasToTempFilePath: ({ success }) => success({ tempFilePath: 'cropped.jpg' }),
     uploadFile: ({ filePath, success }) => {
       uploads++;
@@ -201,6 +323,14 @@ test('the profile keeps the card during photo selection and can save or cancel r
   await picker.success({ tempFiles: [{ tempFilePath: 'picked.jpg' }] });
   profile.onShow();
   assert.equal(profile.data.avatarEditor.open, true);
+  const exportCrop = global.wx.canvasToTempFilePath;
+  global.wx.canvasToTempFilePath = ({ fail }) => fail({ errMsg: 'export failed' });
+  await profile.confirmAvatarEdit();
+  assert.equal(profile.data.avatarEditor.open, true);
+  assert.equal(profile.data.avatarEditor.saving, false);
+  assert.equal(profile.data.avatarUploading, false);
+  assert.equal(uploads, 0);
+  global.wx.canvasToTempFilePath = exportCrop;
   await profile.confirmAvatarEdit();
   assert.equal(profile.data.avatar, 'cropped.jpg');
   assert.equal(profile.data.avatarUploading, false);
