@@ -1,0 +1,16 @@
+@import "../../styles/config-layout.wxss";
+
+.taskType { flex: 1; min-width: 0; }
+.configEditor textarea { height: 100rpx; }
+.choiceTrigger { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx 16rpx; width: 100%; min-height: 76rpx; padding: 18rpx 22rpx; background: var(--input); color: var(--text); text-align: left; }
+.choiceSummary { min-width: 0; overflow-wrap: anywhere; }
+.choiceOverlay { position: fixed; inset: 0; z-index: 30; }
+.choiceBackdrop { position: absolute; inset: 0; background: #0006; }
+.choiceSheet { position: absolute; right: 0; bottom: 0; left: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--card); color: var(--text); border-radius: 30rpx 30rpx 0 0; }
+.choiceHeader { padding: 16rpx 30rpx; border-bottom: 1rpx solid var(--line); font-weight: 650; }
+.choiceScroll { max-height: 45vh; }
+.choiceRow { width: 100%; height: 88rpx; box-sizing: border-box; padding: 0 30rpx; border-radius: 0; background: transparent; color: var(--text); text-align: left; }
+.choiceRow + .choiceRow { border-top: 1rpx solid var(--line); }
+.choiceEmoji, .choiceCheck { flex: none; }
+.choiceName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choiceCheck { color: var(--accent); }

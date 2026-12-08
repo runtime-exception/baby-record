@@ -1,0 +1,16 @@
+.configLabel { margin-bottom: 12rpx; }
+.configEditor .row input, .configEditor .row picker, .configSearch input { flex: 1; min-width: 0; }
+.configEditor .primary, .configEditor .textAction { width: auto; flex: none; padding: 20rpx 24rpx; background: var(--accent); color: #fff; }
+.configSearch { margin-top: 20rpx; }
+.configSearch input { background: transparent; padding-left: 30rpx; }
+.filterRow { padding: 0 30rpx; }
+.filterRow switch { transform: scale(.75); transform-origin: right center; }
+.configList { padding: 0; }
+.configItem { padding: 24rpx 30rpx; }
+.configItem + .configItem { border-top: 1rpx solid var(--line); }
+.configIcon { flex: none; font-size: 36rpx; }
+.configName { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.configItem .muted { font-size: calc(var(--font, 30rpx) - 8rpx); margin-top: 4rpx; }
+.configActions { flex: none; }
+.configActions button { width: 62rpx; }
+.configActions .disableAction { color: #e64968; }

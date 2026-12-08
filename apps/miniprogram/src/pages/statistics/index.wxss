@@ -11,3 +11,6 @@
 .referenceMarker { position: absolute; top: 50%; transform: translate(-50%,-50%); width: 22rpx; height: 22rpx; border-radius: 50%; background: #fff; border: 2rpx solid var(--line); }
 .sourceNote { color: var(--muted); font-size: calc(var(--font, 30rpx) - 10rpx); margin-top: 16rpx; }
 .sourceNote text { color: var(--accent); text-decoration: underline; }
+.chartError { margin-top: 16rpx; font-size: calc(var(--font, 30rpx) - 4rpx); }
+.chartError text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chartError button { flex: none; }

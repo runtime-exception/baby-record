@@ -2,25 +2,68 @@ import { api, babyContext, explain, isCurrentBaby } from '../../lib/api';
 import { applyAppearance } from '../../lib/appearance';
 import { ScheduledTask, taskKinds } from '../../lib/scheduled-tasks';
 
+type TaskRow = ScheduledTask & { title: string; icon: string };
+
+function filterTasks(tasks: TaskRow[], search: string, onlyActive: boolean) {
+  const term = search.trim().toLowerCase();
+  return tasks.filter((task) => (!onlyActive || task.active) &&
+    [task.title, task.label, task.time, task.babyName, task.creatorName].some((value) => value.toLowerCase().includes(term)));
+}
+
 Page({
-  data: { babyId: '', loading: true, error: '', tasks: [] as (ScheduledTask & { title: string })[] },
+  data: {
+    babyId: '', babyName: '', loading: true, error: '', search: '', onlyActive: false,
+    tasks: [] as TaskRow[], visibleTasks: [] as TaskRow[], editingTask: null as ScheduledTask | null,
+  },
+  refreshRevision: 0,
   onShow() { applyAppearance(this, 'detail'); void this.refresh(); },
+  onUnload() { this.refreshRevision++; },
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
   back() { wx.navigateBack(); },
   async refresh() {
+    const version = ++this.refreshRevision;
     this.setData({ loading: true, error: '' });
     try {
       const baby = (await babyContext())?.baby;
-      if (!baby) return;
-      const tasks = await api<ScheduledTask[]>('/scheduled-tasks', 'GET', undefined, baby.id);
-      if (isCurrentBaby(baby.id)) this.setData({ babyId: baby.id, tasks: tasks.map((task) => ({ ...task, title: taskKinds[task.kind] })) });
-    } catch (error) { this.setData({ tasks: [], error: explain(error) }); }
-    finally { this.setData({ loading: false }); }
+      if (!baby || version !== this.refreshRevision) return;
+      const response = await api<ScheduledTask[]>('/scheduled-tasks', 'GET', undefined, baby.id);
+      if (version !== this.refreshRevision || !isCurrentBaby(baby.id)) return;
+      const tasks = response.map((task) => ({ ...task, title: taskKinds[task.kind], icon: task.kind === 'SUPPLEMENT' ? '💊' : '🥣' }));
+      const { babyId, search, onlyActive, editingTask } = this.data;
+      this.setData({ babyId: baby.id, babyName: baby.nickname || baby.name, tasks,
+        editingTask: babyId === baby.id ? editingTask : null, visibleTasks: filterTasks(tasks, search, onlyActive) });
+    } catch (error) {
+      if (version === this.refreshRevision) this.setData({ tasks: [], visibleTasks: [], error: explain(error) });
+    } finally {
+      if (version === this.refreshRevision) this.setData({ loading: false });
+    }
+  },
+  searchItems(event: WxInput) { this.setSearch(event.detail.value); },
+  clearSearch() { this.setSearch(''); },
+  setSearch(search: string) {
+    this.setData({ search, visibleTasks: filterTasks(this.data.tasks, search, this.data.onlyActive) });
+  },
+  activeFilter(event: WxEvent<{ value: boolean }>) {
+    const onlyActive = event.detail.value;
+    this.setData({ onlyActive, visibleTasks: filterTasks(this.data.tasks, this.data.search, onlyActive) });
+  },
+  edit(event: WxEvent) {
+    if (!isCurrentBaby(this.data.babyId)) return;
+    const id = Number(event.currentTarget.dataset.id);
+    const task = this.data.tasks.find((item) => item.id === id && item.canManage);
+    if (!task) return;
+    this.setData({ editingTask: task });
+    wx.pageScrollTo({ scrollTop: 0, duration: 180 });
+  },
+  cancelEdit() { this.setData({ editingTask: null }); },
+  async saved(event: WxEvent<ScheduledTask>) {
+    if (this.data.editingTask?.id === event.detail.id) this.cancelEdit();
+    await this.refresh();
   },
   open(event: WxEvent) {
     const { babyId } = this.data;
-    if (!babyId || !isCurrentBaby(babyId)) return;
     const id = Number(event.currentTarget.dataset.id);
-    wx.navigateTo({ url: '/pages/scheduled-task/index?babyId=' + babyId + (id > 0 ? '&id=' + id : '') });
+    if (!babyId || !isCurrentBaby(babyId) || !id) return;
+    wx.navigateTo({ url: '/pages/scheduled-task/index?babyId=' + babyId + '&id=' + id });
   },
 });

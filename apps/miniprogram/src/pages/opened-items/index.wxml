@@ -7,36 +7,50 @@
   <button wx:if="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
   <view wx:elif="{{loading}}" class="empty">加载中…</view>
   <block wx:else>
-    <view class="row listHead"><text class="muted">{{babyName}}的物品</text><button wx:if="{{!form}}" class="textAction" bindtap="editor">＋ 添加物品</button></view>
-    <view wx:if="{{form}}" class="panel">
-      <view class="title">{{editing ? '编辑物品' : '添加开封物品'}}</view>
-      <view class="field">物品名称</view>
-      <input value="{{name}}" data-key="name" maxlength="60" bindinput="field" placeholder="如奶粉、米粉、核桃油" />
-      <view class="field">开封时间</view>
-      <view class="row picks">
-        <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="field">{{date}} ⌄</picker>
-        <picker mode="time" value="{{time}}" data-key="time" bindchange="field">{{time}} ⌄</picker>
+    <view class="panel configEditor">
+      <view class="row configLabel"><text class="muted">{{editing ? '编辑物品' : '添加物品'}}</text><text class="muted">{{babyName}}</text></view>
+      <view class="row">
+        <input value="{{name}}" data-key="name" maxlength="60" bindinput="field" placeholder="输入物品名称" />
+        <button class="primary" disabled="{{busy}}" bindtap="save">{{editing ? '保存' : '添加'}}</button>
       </view>
-      <view class="field">开封后保质期限</view>
-      <view class="row picks">
-        <input type="number" value="{{life}}" data-key="life" bindinput="field" placeholder="按包装标注填写" />
-        <picker range="{{labels}}" value="{{unitIndex}}" bindchange="unit">{{labels[unitIndex]}} ⌄</picker>
+      <view class="field">
+        <view class="muted configLabel">开封时间</view>
+        <view class="row">
+          <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" bindchange="field">{{date}} ⌄</picker>
+          <picker mode="time" value="{{time}}" data-key="time" bindchange="field">{{time}} ⌄</picker>
+        </view>
       </view>
-      <view class="row actions"><button class="textAction" disabled="{{busy}}" bindtap="close">取消</button>
-        <button class="primary" disabled="{{busy}}" bindtap="save">保存</button></view>
+      <view class="field">
+        <view class="muted configLabel">开封后保质期限</view>
+        <view class="row">
+          <input type="number" value="{{life}}" data-key="life" bindinput="field" placeholder="按包装标注填写" />
+          <picker range="{{labels}}" value="{{unitIndex}}" bindchange="unit">{{labels[unitIndex]}} ⌄</picker>
+        </view>
+      </view>
+      <button wx:if="{{editing}}" class="textAction field" disabled="{{busy}}" bindtap="close">取消编辑</button>
     </view>
-    <view wx:if="{{!items.length && !form}}" class="empty">还没有开封物品</view>
-    <view wx:for="{{items}}" wx:key="id" class="panel">
-      <view class="row"><text class="title itemName">{{item.name}}</text><text class="{{item.overdue ? 'overdue' : 'muted'}}">{{item.overdue ? '已到期' : '使用中'}}</text></view>
-      <view class="field">到期于 {{item.expires}}</view>
-      <view class="caption">{{item.opened}} 开封 · 有效 {{item.duration}}</view>
-      <view class="row actions">
-        <text wx:if="{{item.state}}" class="caption">{{item.state}}</text>
-        <button wx:if="{{templateId && item.canSubscribe}}" class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="subscribe">提醒我</button>
-        <button class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="editor">编辑</button>
-        <button class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="remove">移除</button>
+    <view class="row configSearch">
+      <input value="{{search}}" placeholder="搜索物品" bindinput="searchItems" />
+      <button wx:if="{{search}}" class="textAction" bindtap="clearSearch">清除</button>
+    </view>
+    <view class="row filterRow"><text class="muted">仅显示未到期</text><switch checked="{{onlyUnexpired}}" color="#4086f4" bindchange="activeFilter" /></view>
+    <view wx:if="{{!visibleItems.length}}" class="empty">{{search || onlyUnexpired ? '没有符合条件的物品' : '还没有开封物品'}}</view>
+    <view wx:else class="panel configList">
+      <view wx:for="{{visibleItems}}" wx:key="id" class="row configItem">
+        <text class="configIcon">📦</text>
+        <view class="configName">
+          <view>{{item.name}}</view>
+          <view class="muted"><text class="{{item.overdue ? 'overdue' : ''}}">{{item.overdue ? '已到期' : '使用中'}}</text> · {{item.expires}}</view>
+          <view class="muted">{{item.opened}} 开封 · 有效 {{item.duration}}</view>
+          <view wx:if="{{item.state}}" class="muted">{{item.state}}</view>
+        </view>
+        <view class="row configActions">
+          <button wx:if="{{templateId && item.canSubscribe}}" class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="subscribe">提醒我</button>
+          <button class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="editor">编辑</button>
+          <button class="textAction disableAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="remove">移除</button>
+        </view>
       </view>
     </view>
-    <view wx:if="{{items.length && !templateId}}" class="caption">到期物品会显示在首页，微信订阅提醒尚未配置。</view>
+    <view wx:if="{{items.length && !templateId}}" class="muted reminderNote">到期物品会显示在首页，微信订阅提醒尚未配置。</view>
   </block>
 </view>

@@ -45,6 +45,16 @@ test('the native package registers all declared pages and their template events'
   }
 });
 
+test('onboarding offers baby creation and the package omits existing-baby binding', () => {
+  const manifest = require('../dist/app.json');
+  assert.ok(!manifest.pages.includes('pages/family/index'));
+  assert.ok(!existsSync(join(root, 'pages/family')));
+  assert.ok(manifest.pages.includes('pages/baby/index'));
+  const onboarding = readFileSync(join(root, 'pages/onboarding/index.wxml'), 'utf8');
+  assert.match(onboarding, /bindtap="add"/);
+  assert.doesNotMatch(onboarding, /绑定已有宝宝|bindtap="bind"/);
+});
+
 test('login stores the bearer session and switching babies discards earlier responses', async () => {
   assert.equal(await babyContext(), null);
   assert.equal(navigation.pop(), '/pages/login/index');
@@ -388,6 +398,20 @@ test('allergy recording offers only untested foods and keeps the original food w
   assert.equal(create.data.foodId, 0);
 });
 
+test('opened items use the management editor, search and grouped list layout', () => {
+  const template = readFileSync(join(root, 'pages/opened-items/index.wxml'), 'utf8');
+  assert.match(template, /class="panel configEditor"[\s\S]*?bindtap="save"[\s\S]*?class="row configSearch"/);
+  assert.match(template, /class="panel configList"\s*>\s*<view wx:for="{{visibleItems}}"/);
+  assert.doesNotMatch(template, /wx:if="{{form}}"/);
+  for (const page of ['opened-items', 'config']) {
+    const sheet = join(root, 'pages', page, 'index.wxss');
+    const shared = readFileSync(sheet, 'utf8').match(/@import "([^"]+)"/);
+    assert.ok(shared);
+    assert.equal(join(dirname(sheet), shared[1]), join(root, 'styles/config-layout.wxss'));
+    assert.ok(existsSync(join(dirname(sheet), shared[1])));
+  }
+});
+
 test('only an accepted grant subscribes the tapped item for the selected baby', async (t) => {
   const path = require.resolve('../dist/pages/opened-items/index.js');
   delete require.cache[path];
@@ -438,22 +462,65 @@ test('the open item list refreshes pending deliveries at expiry and preserves th
   const now = new Date();
   const row = { id: 1, name: '米粉', openedAt: now.toISOString(), expiresAt: new Date(+now + 60000).toISOString(),
     shelfLife: 1, unit: 'day', notification: 'PENDING' };
-  page.setData({ form: true, name: '正在编辑', items: [row] });
+  const other = { ...row, id: 2, name: '奶粉' };
+  page.setData({ editing: 1, name: '正在编辑', items: [row, other] });
+  page.searchItems({ detail: { value: ' 米 ' } });
+  assert.deepEqual(page.data.visibleItems.map((item) => item.name), ['米粉']);
+  page.activeFilter({ detail: { value: true } });
   page.tick();
   assert.equal(refresh.mock.callCount(), 0);
   row.expiresAt = now.toISOString();
   row.notification = 'RETRYING';
-  page.setData({ items: [row] });
+  page.setData({ items: [row, other] });
   page.tick();
   assert.equal(refresh.mock.callCount(), 1);
   assert.equal(page.data.items[0].state, '稍后自动重试');
   assert.equal(page.data.items[0].overdue, true);
   assert.equal(page.data.name, '正在编辑');
+  assert.deepEqual(page.data.visibleItems, []);
+  page.clearSearch();
+  assert.deepEqual(page.data.visibleItems.map((item) => item.name), ['奶粉']);
   row.notification = 'UNKNOWN';
   page.setData({ items: [row] });
   page.tick();
   assert.equal(refresh.mock.callCount(), 1);
   assert.equal(page.data.items[0].canSubscribe, true);
+});
+
+test('the opened item form can add immediately and returns to add mode after editing', async (t) => {
+  const path = require.resolve('../dist/pages/opened-items/index.js');
+  const originalPage = global.Page;
+  const originalWx = global.wx;
+  let page;
+  global.Page = (definition) => { page = definition; };
+  global.wx = { ...originalWx, pageScrollTo() {} };
+  t.after(() => { global.Page = originalPage; global.wx = originalWx; });
+  delete require.cache[path];
+  require(path);
+  page.setData = (patch) => Object.assign(page.data, patch);
+  t.mock.method(page, 'refresh', async () => {});
+  const requests = t.mock.method(require('../dist/lib/api.js'), 'api', async () => {});
+  const babyId = '1234567890abcdef';
+  selectBaby(babyId);
+  page.setData({ babyId });
+  page.onLoad({});
+  assert.match(page.data.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(page.data.time, /^\d{2}:\d{2}$/);
+  page.setData({ name: '米粉', life: '7' });
+  await page.save();
+  assert.deepEqual(requests.mock.calls[0].arguments.slice(0, 2), ['/opened-items', 'POST']);
+  assert.equal(requests.mock.calls[0].arguments[2].shelfLife, 7);
+  assert.equal(requests.mock.calls[0].arguments[3], babyId);
+  assert.equal(page.data.name, '');
+
+  page.setData({ items: [{ id: 8, name: '奶粉', openedAt: '2026-01-10T04:00:00Z', shelfLife: 2, unit: 'month' }] });
+  page.editor({ currentTarget: { dataset: { id: 8 } } });
+  assert.equal(page.data.editing, 8);
+  assert.equal(page.data.unitIndex, 2);
+  await page.save();
+  assert.deepEqual(requests.mock.calls[1].arguments.slice(0, 2), ['/opened-items/8', 'PATCH']);
+  assert.equal(page.data.editing, 0);
+  assert.equal(page.data.life, '');
 });
 
 test('scheduled tasks are reachable from the bottom of record configuration', async () => {
@@ -463,41 +530,188 @@ test('scheduled tasks are reachable from the bottom of record configuration', as
   const profile = readFileSync(join(root, 'pages/profile/index.wxml'), 'utf8');
   assert.match(profile, /bindtap="openScheduledTasks"[\s\S]*?定时任务/);
   assert.ok(profile.indexOf('bindtap="openConfig"') < profile.indexOf('bindtap="openScheduledTasks"'));
-  assert.match(readFileSync(join(root, 'pages/scheduled-task/index.wxml'), 'utf8'), /mode="time"/);
+  const list = readFileSync(join(root, 'pages/scheduled-tasks/index.wxml'), 'utf8');
+  assert.match(list, /<scheduled-task-editor[\s\S]*?class="row configSearch"[\s\S]*?class="panel configList"/);
+  const editor = readFileSync(join(root, 'components/scheduled-task-editor/index.wxml'), 'utf8');
+  assert.match(editor, /mode="time"[^\n]*>\{\{time\}\}<\/picker>/);
+  assert.equal((editor.match(/bindtap="openChoices"/g) || []).length, 2);
+  assert.match(editor, /<scroll-view[^>]*scroll-y[\s\S]*?\{\{item\.emoji\}\}/);
+  assert.match(readFileSync(join(root, 'pages/scheduled-task/index.wxml'), 'utf8'), /执行记录/);
 });
 
 test('a scheduled supplement uses its defaults and saves once for the selected baby', async (t) => {
-  const path = require.resolve('../dist/pages/scheduled-task/index.js');
-  const originalPage = global.Page;
-  let page;
-  global.Page = (definition) => { page = definition; };
-  t.after(() => { global.Page = originalPage; });
+  const path = require.resolve('../dist/components/scheduled-task-editor/index.js');
+  const originalComponent = global.Component;
+  let component;
+  global.Component = (definition) => { component = definition; };
+  t.after(() => { global.Component = originalComponent; });
   delete require.cache[path];
   require(path);
-  page.setData = (patch) => Object.assign(page.data, patch);
   const babyId = '1234567890abcdef';
-  page.setData({ babyId });
+  const events = [];
+  const page = { ...component.methods, data: { ...structuredClone(component.data), babyId, task: null },
+    setData(patch) { Object.assign(this.data, patch); },
+    triggerEvent(name, detail) { events.push({ name, detail }); },
+  };
   selectBaby(babyId);
   const lib = require('../dist/lib/api.js');
   const calls = [];
   t.mock.method(lib, 'api', async (url, method, data, scope) => {
     assert.equal(scope, babyId);
-    if (url === '/supplement-configs') return [{ id: 7, name: '维生素D', defaultAmount: '1', defaultUnit: '滴' }];
-    if (url === '/foods') return [];
-    if (url === '/scheduled-tasks/9/runs') return { list: [], pageSize: 20, total: 0 };
+    if (url === '/supplement-configs') return [{ id: 7, name: '维生素D', emoji: '☀️', defaultAmount: '1', defaultUnit: '滴' }];
+    if (url === '/foods') return [{ id: 1, name: '南瓜', emoji: '🎃' }, { id: 2, name: '米粉', emoji: null }];
     calls.push({ url, method, data });
     return { id: 9, creatorName: '妈妈', canManage: true };
   });
-  await page.editor();
-  assert.equal(page.data.supplementIndex, 0);
-  page.chooseSupplement({ detail: { value: '1' } });
+  await page.loadOptions();
+  const choice = (id) => ({ currentTarget: { dataset: { id } } });
+  assert.equal(page.data.supplement, null);
+  page.openChoices();
+  assert.equal(page.data.choiceOptions[0].emoji, '☀️');
+  page.selectChoice(choice(7));
+  assert.equal(page.data.supplement, null);
+  page.confirmChoices();
+  assert.equal(page.data.supplement.id, 7);
   page.field({ currentTarget: { dataset: { key: 'time' } }, detail: { value: '09:00' } });
   await Promise.all([page.save(), page.save()]);
   assert.deepEqual(calls, [{ url: '/scheduled-tasks', method: 'POST', data: {
     kind: 'SUPPLEMENT', time: '09:00', remark: '', supplementConfigId: 7, amount: '1', unit: '滴',
   } }]);
-  assert.equal(page.data.creatorName, '妈妈');
+  assert.equal(events[0].name, 'saved');
+  assert.equal(events[0].detail.creatorName, '妈妈');
+
+  page.chooseKind({ currentTarget: { dataset: { kind: 'COMPLEMENTARY_FOOD' } } });
+  page.openChoices();
+  assert.equal(page.data.choiceOptions[0].emoji, '🎃');
+  page.selectChoice(choice(1));
+  page.selectChoice(choice(2));
+  page.confirmChoices();
+  assert.deepEqual(page.data.selectedFoods.map((item) => item.id), [1, 2]);
+  page.openChoices();
+  page.selectChoice(choice(1));
+  page.closeChoices();
+  assert.deepEqual(page.data.selectedFoods.map((item) => item.id), [1, 2]);
+  await page.save();
+  assert.deepEqual(calls[1].data.foodIds, [1, 2]);
   selectBaby('fedcba0987654321');
   await page.save();
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
+});
+
+test('scheduled task management filters rows and allows only manageable tasks into the editor', async (t) => {
+  const path = require.resolve('../dist/pages/scheduled-tasks/index.js');
+  const originalPage = global.Page;
+  const originalWx = global.wx;
+  let page;
+  let opened;
+  global.Page = (definition) => { page = definition; };
+  global.wx = { ...originalWx, pageScrollTo() {}, navigateTo({ url }) { opened = url; } };
+  t.after(() => { global.Page = originalPage; global.wx = originalWx; });
+  delete require.cache[path];
+  require(path);
+  page.setData = (patch) => Object.assign(page.data, patch);
+  const babyId = '1234567890abcdef';
+  selectBaby(babyId);
+  const lib = require('../dist/lib/api.js');
+  const tap = (id) => ({ currentTarget: { dataset: { id } } });
+  t.mock.method(lib, 'babyContext', async () => ({ baby: { id: babyId, name: '宝宝' } }));
+  t.mock.method(lib, 'api', async (url, method, _data, scope) => {
+    assert.deepEqual([url, method, scope], ['/scheduled-tasks', 'GET', babyId]);
+    return [
+      { id: 1, kind: 'SUPPLEMENT', label: '维生素D', time: '09:00', babyName: '宝宝', creatorName: '妈妈', active: true, canManage: true },
+      { id: 2, kind: 'COMPLEMENTARY_FOOD', label: '南瓜泥', time: '12:00', babyName: '宝宝', creatorName: '爸爸', active: false, canManage: false },
+    ];
+  });
+  await page.refresh();
+  assert.equal(page.data.visibleTasks.length, 2);
+  page.searchItems({ detail: { value: '12:00' } });
+  assert.deepEqual(page.data.visibleTasks.map((item) => item.id), [2]);
+  page.activeFilter({ detail: { value: true } });
+  assert.deepEqual(page.data.visibleTasks, []);
+  page.clearSearch();
+  assert.deepEqual(page.data.visibleTasks.map((item) => item.id), [1]);
+  page.edit(tap(2));
+  assert.equal(page.data.editingTask, null);
+  page.edit(tap(1));
+  assert.equal(page.data.editingTask.id, 1);
+  page.open(tap(2));
+  assert.equal(opened, '/pages/scheduled-task/index?babyId=' + babyId + '&id=2');
+  page.cancelEdit();
+  assert.equal(page.data.editingTask, null);
+});
+
+test('statistics keep successful charts visible and retry only the failed chart in the current range', async (t) => {
+  const path = require.resolve('../dist/pages/statistics/index.js');
+  const originalPage = global.Page;
+  const originalWx = global.wx;
+  const drawn = [];
+  let page;
+  global.Page = (definition) => { page = definition; };
+  global.wx = { ...originalWx, getWindowInfo: () => ({ windowWidth: 390 }), createCanvasContext: (id) => {
+    drawn.push(id);
+    return new Proxy({}, { get: () => () => {} });
+  } };
+  t.after(() => { global.Page = originalPage; global.wx = originalWx; });
+  delete require.cache[path];
+  require(path);
+  page.setData = (patch, callback) => {
+    for (const [key, value] of Object.entries(patch)) {
+      const card = /^cards\[(\d+)\]$/.exec(key);
+      if (card) page.data.cards[Number(card[1])] = value;
+      else page.data[key] = value;
+    }
+    callback?.();
+  };
+  const babyId = '1234567890abcdef';
+  selectBaby(babyId);
+  const lib = require('../dist/lib/api.js');
+  t.mock.method(lib, 'babyContext', async () => ({ baby: { id: babyId } }));
+  const result = { xAxis: ['2026-12-08'], series: [{ name: '次数', data: [2] }] };
+  let finishFeeding;
+  let finishSleep;
+  let sleepRequests = 0;
+  const mock = t.mock.method(lib, 'api', async (route, _method, query) => {
+    assert.equal(query.babyId, babyId);
+    if (route === '/statistics/overview') return { supplement: { count: 0, typeStats: [] } };
+    if (route === '/growths/trend') return { metric: query.metric, xAxis: [], actual: [], high: [], low: [] };
+    if (route === '/charts/feeding' && query.range === '7d' && !finishFeeding) {
+      return new Promise((resolve) => { finishFeeding = resolve; });
+    }
+    if (route === '/charts/sleep' && query.range === '7d') {
+      if (++sleepRequests % 2) throw new Error('request:fail cronet_error_code:-101');
+      return new Promise((resolve) => { finishSleep = resolve; });
+    }
+    return result;
+  });
+  const card = (key) => page.data.cards.find((item) => item.key === key);
+  const refresh = page.refresh();
+  await new Promise(setImmediate);
+  assert.equal(card('feeding').loading, true);
+  assert.match(card('sleep').error, /网络连接中断/);
+  assert.equal(card('diaper').chart.series[0].data[0], 2);
+  assert.ok(drawn.includes('chart-diaper'));
+  finishFeeding(result);
+  await refresh;
+  assert.equal(card('feeding').chart.series[0].data[0], 2);
+  assert.equal(mock.mock.callCount(), 7);
+
+  const tap = { currentTarget: { dataset: { key: 'sleep' } } };
+  const retry = page.retryChart(tap);
+  await page.retryChart(tap);
+  assert.equal(mock.mock.callCount(), 8);
+  assert.equal(mock.mock.calls[7].arguments[0], '/charts/sleep');
+  assert.equal(card('diaper').chart.series[0].data[0], 2);
+  finishSleep(result);
+  await retry;
+  assert.equal(card('sleep').chart.series[0].data[0], 2);
+  assert.equal(card('sleep').error, '');
+
+  await page.refresh();
+  const staleRetry = page.retryChart(tap);
+  page.setData({ range: '30d' });
+  await page.refresh();
+  finishSleep({ ...result, series: [{ name: '次数', data: [99] }] });
+  await staleRetry;
+  assert.equal(card('sleep').chart.series[0].data[0], 2);
+  assert.equal(card('sleep').error, '');
 });

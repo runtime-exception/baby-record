@@ -1,1 +1,1 @@
-{"navigationStyle":"custom","navigationBarTitleText":"定时任务","enablePullDownRefresh":true}
+{"navigationStyle":"custom","navigationBarTitleText":"定时任务","enablePullDownRefresh":true,"usingComponents":{"scheduled-task-editor":"/components/scheduled-task-editor/index"}}

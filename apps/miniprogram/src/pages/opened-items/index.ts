@@ -19,13 +19,25 @@ function displayItem(item: Item) {
     duration: item.shelfLife + labels[units.indexOf(item.unit)], state: states[item.notification] || '',
     canSubscribe: ['NONE', 'FAILED', 'UNKNOWN'].includes(item.notification) };
 }
+
+type DisplayItem = ReturnType<typeof displayItem>;
+
+function filterItems(items: DisplayItem[], search: string, onlyUnexpired: boolean) {
+  const term = search.trim().toLowerCase();
+  return items.filter((item) => (!onlyUnexpired || !item.overdue) && item.name.toLowerCase().includes(term));
+}
+
 Page({
-  data: { babyId: '', target: '', babyName: '', templateId: '', items: [] as ReturnType<typeof displayItem>[],
-    form: false, editing: 0, name: '', date: '', time: '', today: '', life: '', unitIndex: 1, labels,
+  data: { babyId: '', target: '', babyName: '', templateId: '', items: [] as DisplayItem[],
+    search: '', onlyUnexpired: false, visibleItems: [] as DisplayItem[],
+    editing: 0, name: '', date: '', time: '', today: '', life: '', unitIndex: 1, labels,
     busy: false, loading: true, error: '' },
   refreshRevision: 0,
   timer: undefined as number | undefined,
-  onLoad(query: { babyId?: string }) { this.setData({ target: query.babyId || '' }); },
+  onLoad(query: { babyId?: string }) {
+    this.setData({ target: query.babyId || '' });
+    this.close();
+  },
   onShow() {
     applyAppearance(this, 'detail');
     if (!this.data.busy) void this.refresh();
@@ -36,7 +48,7 @@ Page({
   onUnload() { clearInterval(this.timer); this.refreshRevision++; },
   tick() {
     const items = this.data.items.map(displayItem);
-    this.setData({ today: dateString(), items });
+    this.setData({ today: dateString(), items, visibleItems: filterItems(items, this.data.search, this.data.onlyUnexpired) });
     if (!this.data.busy && items.some((item) => item.overdue && ['PENDING', 'SENDING', 'RETRYING'].includes(item.notification))) {
       void this.refresh();
     }
@@ -55,22 +67,37 @@ Page({
       selectBaby(baby.id);
       const result = await api<{ items: Item[]; templateId: string | null }>('/opened-items', 'GET', undefined, baby.id);
       if (version !== this.refreshRevision) return;
+      const items = result.items.map(displayItem);
       this.setData({ babyId: baby.id, babyName: baby.nickname || baby.name, templateId: result.templateId || '',
-        items: result.items.map(displayItem), loading: false, today: dateString(), error: '' });
+        items, visibleItems: filterItems(items, this.data.search, this.data.onlyUnexpired),
+        loading: false, today: dateString(), error: '' });
     } catch (error) {
-      if (version === this.refreshRevision) this.setData({ loading: false, error: explain(error), items: [] });
+      if (version === this.refreshRevision) this.setData({ loading: false, error: explain(error), items: [], visibleItems: [] });
     }
   },
   editor(event: WxEvent) {
     if (this.data.busy) return;
     const item = this.data.items.find((i) => i.id === Number(event.currentTarget.dataset.id));
-    const opened = item ? new Date(item.openedAt) : new Date();
-    this.setData({ form: true, editing: item?.id || 0, name: item?.name || '',
-      life: item ? String(item.shelfLife) : '', unitIndex: item ? units.indexOf(item.unit) : 1,
+    if (!item) return;
+    const opened = new Date(item.openedAt);
+    this.setData({ editing: item.id, name: item.name,
+      life: String(item.shelfLife), unitIndex: units.indexOf(item.unit),
       date: dateString(opened), time: timeString(opened) });
     wx.pageScrollTo({ scrollTop: 0, duration: 180 });
   },
-  close() { this.setData({ form: false }); },
+  close() {
+    const now = new Date();
+    this.setData({ editing: 0, name: '', life: '', unitIndex: 1, date: dateString(now), time: timeString(now) });
+  },
+  searchItems(event: WxInput) { this.setSearch(event.detail.value); },
+  clearSearch() { this.setSearch(''); },
+  setSearch(search: string) {
+    this.setData({ search, visibleItems: filterItems(this.data.items, search, this.data.onlyUnexpired) });
+  },
+  activeFilter(event: WxEvent<{ value: boolean }>) {
+    const onlyUnexpired = event.detail.value;
+    this.setData({ onlyUnexpired, visibleItems: filterItems(this.data.items, this.data.search, onlyUnexpired) });
+  },
   field(event: WxInput) { this.setData({ [String(event.currentTarget.dataset.key)]: event.detail.value }); },
   unit(event: WxInput) { this.setData({ unitIndex: Number(event.detail.value) }); },
   async save() {

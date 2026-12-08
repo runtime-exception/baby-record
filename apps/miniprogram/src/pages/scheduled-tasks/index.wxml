@@ -4,15 +4,29 @@
     <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
     <view class="heading">定时任务</view>
   </view>
+  <block wx:if="{{babyId}}">
+    <scheduled-task-editor baby-id="{{babyId}}" baby-name="{{babyName}}" task="{{editingTask}}" bind:saved="saved" bind:cancel="cancelEdit" />
+    <view class="row configSearch">
+      <input value="{{search}}" placeholder="搜索任务" bindinput="searchItems" />
+      <button wx:if="{{search}}" class="textAction" bindtap="clearSearch">清除</button>
+    </view>
+    <view class="row filterRow"><text class="muted">仅显示启用项</text><switch checked="{{onlyActive}}" color="#4086f4" bindchange="activeFilter" /></view>
+  </block>
   <view wx:if="{{loading}}" class="empty">加载中…</view>
   <button wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
-  <block wx:elif="{{babyId}}">
-    <button class="primary" bindtap="open">新建任务</button>
-    <view wx:if="{{!tasks.length}}" class="empty">还没有定时任务</view>
-    <view wx:for="{{tasks}}" wx:key="id" class="panel" aria-role="button" data-id="{{item.id}}" bindtap="open" hover-class="pressed">
-      <view class="row"><text class="title">{{item.title}}</text><text class="muted">{{item.active ? '启用中' : '已暂停'}} ›</text></view>
-      <view class="field">{{item.label}}{{item.amount ? ' · ' + item.amount + (item.unit || '') : ''}}</view>
-      <view class="subtitle">每天 {{item.time}} · {{item.babyName}} · 创建人 {{item.creatorName}}</view>
+  <view wx:elif="{{!visibleTasks.length}}" class="empty">{{search || onlyActive ? '没有符合条件的任务' : '还没有定时任务'}}</view>
+  <view wx:else class="panel configList">
+    <view wx:for="{{visibleTasks}}" wx:key="id" class="row configItem" data-id="{{item.id}}" bindtap="open" hover-class="pressed">
+      <text class="configIcon">{{item.icon}}</text>
+      <view class="configName">
+        <view>{{item.label}}{{item.amount ? ' · ' + item.amount + (item.unit || '') : ''}}</view>
+        <view class="muted">{{item.title}} · 每天 {{item.time}} · {{item.active ? '启用中' : '已暂停'}}</view>
+        <view class="muted">{{item.babyName}} · 创建人 {{item.creatorName}}</view>
+      </view>
+      <view class="row configActions">
+        <button wx:if="{{item.canManage}}" class="textAction" data-id="{{item.id}}" catchtap="edit">编辑</button>
+        <button class="textAction" data-id="{{item.id}}" catchtap="open">详情</button>
+      </view>
     </view>
-  </block>
+  </view>
 </view>

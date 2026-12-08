@@ -1,23 +1,27 @@
 import { applyAppearance, isDarkAppearance } from '../../lib/appearance';
 import type { ChartResult, GrowthTrendVo, RangeType, StatisticsOverview } from '@baby-record/shared';
-import { api, babyContext, explain } from '../../lib/api';
+import { api, babyContext, explain, isCurrentBaby } from '../../lib/api';
 import { dateString } from '../../lib/format';
 
 interface Series { name: string; data: (number | null)[]; color: string }
 interface Chart {
   key: string; title: string; columns: string[]; series: Series[]; empty: boolean;
-  unit?: string; bar?: boolean; distribution?: boolean;
+  unit?: string; bar?: boolean; distribution?: boolean; total?: number;
   latest?: string; percent?: number | null; marker?: number; status?: string; source?: string; points?: GrowthTrendVo['points'];
 }
+
+interface StatisticsQuery { babyId: string; range: RangeType; startDate?: string; endDate?: string }
+interface ChartRequest { key: string; title: string; load: (query: StatisticsQuery) => Promise<Chart> }
+interface ChartCard { key: string; title: string; chart: Chart | null; loading: boolean; error: string }
 
 const colors = ['#4086f4', '#efa13e', '#64bc68', '#b364e1', '#ea5472'];
 const rangeOptions = [
   { value: '7d', label: '7天' }, { value: '30d', label: '30天' }, { value: 'custom', label: '自定义' },
 ] as const;
-function growthChart(value: GrowthTrendVo): Chart {
+function growthChart(value: GrowthTrendVo, title: string): Chart {
   const last = value.latest;
   return {
-    key: value.metric, title: value.metric === 'height' ? '📏 身高趋势' : '⚖️ 体重趋势', columns: value.xAxis,
+    key: value.metric, title, columns: value.xAxis,
     series: [
       { name: '宝宝实测', data: value.actual, color: value.metric === 'height' ? colors[0] : colors[2] },
       { name: '参考高位 P97', data: value.high, color: colors[1] },
@@ -29,6 +33,44 @@ function growthChart(value: GrowthTrendVo): Chart {
     marker: Math.max(0, Math.min(100, last?.percent ?? 0)),
     status: last?.percent == null ? '' : last.percent < 0 ? '低于正常参考区间' : last.percent > 100 ? '高于正常参考区间' : '在正常参考范围内',
   };
+}
+
+function growthRequest(metric: 'height' | 'weight', title: string): ChartRequest {
+  return { key: metric, title, load: async ({ babyId }) =>
+    growthChart(await api<GrowthTrendVo>('/growths/trend', 'GET', { babyId, metric }), title) };
+}
+
+function seriesRequest(key: string, title: string, palette: string[], unit: string): ChartRequest {
+  return { key, title, load: async (query) =>
+    seriesChart(key, title, await api<ChartResult>('/charts/' + key, 'GET', query), palette, unit) };
+}
+
+const chartRequests: ChartRequest[] = [
+  growthRequest('height', '📏 身高趋势'),
+  growthRequest('weight', '⚖️ 体重趋势'),
+  seriesRequest('feeding', '🍼 喂养趋势', [colors[1], colors[0]], '次数'),
+  seriesRequest('sleep', '😴 睡眠趋势', [colors[3]], '分钟'),
+  seriesRequest('diaper', '🧷 纸尿裤趋势', [colors[0]], '次'),
+  seriesRequest('supplement', '💊 补剂趋势', [colors[2]], '次'),
+  {
+    key: 'supplement-stats', title: '💊 补剂统计',
+    load: async (query) => {
+      const { supplement } = await api<StatisticsOverview>('/statistics/overview', 'GET', query);
+      return { key: 'supplement-stats', title: '💊 补剂统计', distribution: true, total: supplement.count, columns: [],
+        series: supplement.typeStats.map((item, i) => ({ name: item.name, data: [item.count], color: colors[i % colors.length] })),
+        empty: !supplement.typeStats.length };
+    },
+  },
+];
+
+function statisticsError(error: unknown): string {
+  const message = explain(error);
+  if (/ERR_CONNECTION_RESET|(?:errcode|cronet_error_code):\s*-101\b/i.test(message)) return '网络连接中断';
+  if (/^request:fail\b/i.test(message)) {
+    if (/url not in domain list/i.test(message)) return '请求域名校验失败';
+    return /timeout/i.test(message) ? '请求超时' : '网络请求失败';
+  }
+  return message;
 }
 
 function seriesChart(key: string, title: string, value: ChartResult, palette: string[], unit: string): Chart {
@@ -128,8 +170,9 @@ function draw(chart: Chart, width: number, dark: boolean) {
 
 Page({
   data: { options: rangeOptions, range: '7d' as RangeType, startDate: dateString(), endDate: dateString(), today: dateString(),
-    charts: [] as Chart[], overview: null as StatisticsOverview | null, loading: false, error: '' },
+    cards: [] as ChartCard[], loading: false, error: '' },
   active: 0,
+  query: null as StatisticsQuery | null,
   customDates: false,
   onShow() {
     applyAppearance(this, 'tab');
@@ -137,42 +180,47 @@ Page({
     this.setData({ today, ...(!this.customDates && { startDate: today, endDate: today }) });
     void this.refresh();
   },
-  onHide() { this.active++; this.setData({ charts: [], overview: null }); },
+  onHide() { this.active++; this.query = null; this.setData({ cards: [] }); },
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
   async refresh() {
     const request = ++this.active;
-    this.setData({ loading: true, error: '' });
+    this.query = null;
+    this.setData({ loading: true, error: '', cards: [] });
     try {
       const baby = (await babyContext())?.baby;
-      if (!baby || request !== this.active) return;
-      const { range, startDate, endDate } = this.data;
-      const params = { babyId: baby.id, range, ...(range === 'custom' && { startDate, endDate }) };
-      const [overview, height, weight, feeding, sleep, diaper, supplement] = await Promise.all([
-        api<StatisticsOverview>('/statistics/overview', 'GET', params),
-        api<GrowthTrendVo>('/growths/trend', 'GET', { babyId: baby.id, metric: 'height' }),
-        api<GrowthTrendVo>('/growths/trend', 'GET', { babyId: baby.id, metric: 'weight' }),
-        api<ChartResult>('/charts/feeding', 'GET', params),
-        api<ChartResult>('/charts/sleep', 'GET', params),
-        api<ChartResult>('/charts/diaper', 'GET', params),
-        api<ChartResult>('/charts/supplement', 'GET', params),
-      ]);
       if (request !== this.active) return;
-      const charts = [
-        growthChart(height), growthChart(weight), seriesChart('feeding', '🍼 喂养趋势', feeding, [colors[1], colors[0]], '次数'),
-        seriesChart('sleep', '😴 睡眠趋势', sleep, [colors[3]], '分钟'), seriesChart('diaper', '🧷 纸尿裤趋势', diaper, [colors[0]], '次'),
-        seriesChart('supplement', '💊 补剂趋势', supplement, [colors[2]], '次'),
-        { key: 'supplement-stats', title: '💊 补剂统计', distribution: true, columns: [],
-          series: overview.supplement.typeStats.map((item, i) => ({ name: item.name, data: [item.count], color: colors[i % colors.length] })),
-          empty: !overview.supplement.typeStats.length },
-      ];
-      this.setData({ charts, overview, loading: false }, () => {
-        if (request !== this.active) return;
-        const dark = isDarkAppearance();
-        charts.filter((chart) => !chart.empty).forEach((chart) => draw(chart, chartWidth(), dark));
+      if (!baby) { this.setData({ loading: false }); return; }
+      const { range, startDate, endDate } = this.data;
+      const query = { babyId: baby.id, range, ...(range === 'custom' && { startDate, endDate }) };
+      this.query = query;
+      this.setData({ loading: false, cards: chartRequests.map(({ key, title }) => ({ key, title, chart: null, loading: true, error: '' })) });
+      await Promise.all(chartRequests.map((_, index) => this.loadChart(index, query, request)));
+    } catch (error) {
+      if (request === this.active) this.setData({ error: statisticsError(error), loading: false });
+    }
+  },
+  async loadChart(index: number, query: StatisticsQuery, request: number) {
+    const { key, title, load } = chartRequests[index];
+    const path = `cards[${index}]`;
+    const current = () => request === this.active && isCurrentBaby(query.babyId);
+    try {
+      const chart = await load(query);
+      if (!current()) return;
+      this.setData({ [path]: { key, title, chart, loading: false, error: '' } }, () => {
+        if (current() && !chart.empty) draw(chart, chartWidth(), isDarkAppearance());
       });
     } catch (error) {
-      if (request === this.active) this.setData({ error: explain(error), charts: [], overview: null, loading: false });
+      if (current()) this.setData({ [path]: { key, title, chart: null, loading: false, error: statisticsError(error) } });
     }
+  },
+  async retryChart(event: WxEvent) {
+    const { query } = this;
+    if (!query || !isCurrentBaby(query.babyId)) return;
+    const index = this.data.cards.findIndex((card) => card.key === event.currentTarget.dataset.key);
+    const card = this.data.cards[index];
+    if (!card?.error || card.loading) return;
+    this.setData({ [`cards[${index}]`]: { ...card, loading: true, error: '' } });
+    await this.loadChart(index, query, this.active);
   },
   chooseRange(event: WxEvent) { this.setData({ range: event.currentTarget.dataset.range as RangeType }); void this.refresh(); },
   changeDate(event: WxInput) {
@@ -184,7 +232,7 @@ Page({
   },
   copySource(event: WxEvent) { wx.setClipboardData({ data: String(event.currentTarget.dataset.source) }); },
   showValue(event: WxEvent<{ x?: number }>) {
-    const chart = this.data.charts.find((item) => item.key === event.currentTarget.dataset.key);
+    const chart = this.data.cards.find((item) => item.key === event.currentTarget.dataset.key)?.chart;
     if (!chart || chart.empty) return;
     const fraction = ((event.detail.x ?? left) - left) / (chartWidth() - rightInset(chart) - left);
     const count = chart.columns.length;

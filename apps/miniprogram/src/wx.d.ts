@@ -111,12 +111,13 @@ declare function Page<D, M>(options: { data: D } & M & ThisType<M & {
 type WxComponentInstance<D, P extends Record<string, { value: unknown }>, M> = M & {
   data: D & { [K in keyof P]: P[K]['value'] };
   setData(data: Partial<D> & Record<string, unknown>, callback?: () => void): void;
-  triggerEvent(name: string): void;
+  triggerEvent(name: string, detail?: unknown): void;
 };
 declare function Component<D, P extends Record<string, { type: unknown; value: unknown }>, M>(options: {
   options?: { styleIsolation: 'apply-shared' };
   properties: P;
   data: D;
   lifetimes: { attached(): void } & ThisType<WxComponentInstance<D, P, M>>;
+  observers?: Record<string, () => void> & ThisType<WxComponentInstance<D, P, M>>;
   methods: M & ThisType<WxComponentInstance<D, P, M>>;
 }): void;
