@@ -67,14 +67,57 @@ test('the packaged API uses the deployed HTTPS endpoint unless a build override 
   assert.equal(require('../dist/project.config.json').setting.urlCheck, expectedApi.startsWith('https:'));
 });
 
-test('onboarding offers baby creation and the package omits existing-baby binding', () => {
+test('onboarding offers binding below baby creation', (t) => {
   const manifest = require('../dist/app.json');
-  assert.ok(!manifest.pages.includes('pages/family/index'));
-  assert.ok(!existsSync(join(root, 'pages/family')));
+  assert.ok(manifest.pages.includes('pages/family/index'));
   assert.ok(manifest.pages.includes('pages/baby/index'));
   const onboarding = readFileSync(join(root, 'pages/onboarding/index.wxml'), 'utf8');
-  assert.match(onboarding, /bindtap="add"/);
-  assert.doesNotMatch(onboarding, /绑定已有宝宝|bindtap="bind"/);
+  assert.match(onboarding, /bindtap="add"[\s\S]*?添加宝宝[\s\S]*?bindtap="bindBaby"[\s\S]*?绑定宝宝/);
+  const originalWx = global.wx;
+  let target;
+  global.wx = { ...originalWx, navigateTo: ({ url }) => { target = url; } };
+  t.after(() => { global.wx = originalWx; });
+  loadPage('onboarding').bindBaby();
+  assert.equal(target, '/pages/family/index');
+});
+
+test('binding validates the ID and relationship, then submits one application and refreshes its status', async (t) => {
+  const page = loadPage('family');
+  const originalWx = global.wx;
+  const notices = [];
+  global.wx = { ...originalWx, showToast: ({ title }) => notices.push(title) };
+  t.after(() => { global.wx = originalWx; });
+  const lib = require('../dist/lib/api.js');
+  t.mock.method(lib, 'babyContext', async () => ({ baby: null, list: [] }));
+  const babyId = 'abcdef0123456789';
+  let writes = 0;
+  let finish;
+  t.mock.method(lib, 'api', async (url, method, payload) => {
+    assert.equal(url, '/family/applications');
+    if (method === 'POST') {
+      writes++;
+      assert.deepEqual(payload, { babyId, role: 'MOM' });
+      await new Promise((resolve) => { finish = resolve; });
+      return { submitted: true };
+    }
+    return [{ babyId, status: 'PENDING', role: 'MOM' }];
+  });
+
+  page.field({ detail: { value: 'incorrect' } });
+  await page.submit();
+  assert.equal(writes, 0);
+  page.field({ detail: { value: ' ABCDEF0123456789 ' } });
+  await page.submit();
+  assert.equal(writes, 0);
+  page.setRole({ detail: { value: String(page.data.labels.indexOf('妈妈')) } });
+  const saving = page.submit();
+  await page.submit();
+  assert.equal(writes, 1);
+  finish();
+  await saving;
+  assert.equal(page.data.applications[0].label, '等待审批');
+  assert.equal(page.data.busy, false);
+  assert.ok(notices.includes('申请已提交'));
 });
 
 test('record filtering applies multiple categories only on confirmation and can return to all records', () => {
@@ -473,7 +516,7 @@ test('exercise forms save the measurement and remark without overwriting old des
   assert.equal(writes[2].data.description, '洗澡描述');
 });
 
-test('allergy recording offers only untested foods and keeps the original food when editing', async (t) => {
+test('allergy and feeding grids show the latest status for every available food', async (t) => {
   let definition;
   const path = require.resolve('../dist/components/record-form/index.js');
   const originalComponent = global.Component;
@@ -488,11 +531,14 @@ test('allergy recording offers only untested foods and keeps the original food w
   const foods = ['南瓜', '花生', '牛奶', '鸡蛋'].map((name, index) => ({ id: index + 1, name }));
   const originalFood = { id: 5, name: '玉米', isActive: false };
   const summary = { allergic: [{ foodId: 2 }], possible: [{ foodId: 3 }], notAllergic: [{ foodId: 4 }, { foodId: 5 }] };
+  let failSummary = false;
   t.mock.method(lib, 'babyContext', async () => ({ baby: { id: babyId } }));
   t.mock.method(lib, 'api', async (url, method, data) => {
     if (url === '/foods') return foods;
+    if (url === '/supplement-configs') return [];
     if (url === '/dashboard') {
       assert.deepEqual(data, { babyId });
+      if (failSummary) throw new Error('dashboard unavailable');
       return { foodAllergySummary: summary };
     }
     if (url === '/food-allergies/9') return {
@@ -500,32 +546,46 @@ test('allergy recording offers only untested foods and keeps the original food w
     };
     assert.fail('unexpected request ' + url);
   });
-  const mount = (recordId = 0) => ({
+  const mount = (entry, recordId = 0) => ({
     ...definition.methods,
-    data: { ...structuredClone(definition.data), entry: 'foodAllergy', recordId, embedded: true },
+    data: { ...structuredClone(definition.data), entry, recordId, embedded: true },
     setData(patch) { Object.assign(this.data, patch); },
   });
 
-  const create = mount();
+  const create = mount('foodAllergy');
   await create.initialize();
   assert.equal(create.data.error, '');
-  assert.deepEqual(create.data.foodOptions, ['选择辅食', '南瓜']);
+  const states = (page) => page.data.foodChoices.map((food) => [food.name, food.conclusion]);
+  const options = [['南瓜', ''], ['花生', 'ALLERGIC'], ['牛奶', 'POSSIBLE'], ['鸡蛋', 'NOT_ALLERGIC']];
+  const select = (page, id) => page.chooseFood({ currentTarget: { dataset: { id } } });
+  assert.deepEqual(states(create), options);
   assert.equal(create.data.foodId, 0);
-  create.chooseFood({ detail: { value: '1' } });
-  assert.equal(create.data.foodId, 1);
-  assert.equal(create.data.foodName, '南瓜');
+  select(create, 2);
+  select(create, 4);
+  assert.equal(create.data.foodId, 4);
+  assert.deepEqual(create.data.foodChoices.filter((food) => food.selected).map((food) => food.id), [4]);
 
-  const edit = mount(9);
+  const edit = mount('foodAllergy', 9);
   await edit.initialize();
   assert.equal(edit.data.error, '');
-  assert.deepEqual(edit.data.foodOptions, ['选择辅食', '南瓜', '玉米']);
+  assert.deepEqual(states(edit), [...options, ['玉米', 'NOT_ALLERGIC']]);
   assert.equal(edit.data.foodId, originalFood.id);
-  assert.equal(edit.data.foodOptions[edit.data.foodPickerIndex], originalFood.name);
+  assert.equal(edit.data.foodChoices.find((food) => food.selected).name, originalFood.name);
 
-  summary.notAllergic.push({ foodId: 1 });
-  await create.initialize();
-  assert.deepEqual(create.data.foods, []);
-  assert.equal(create.data.foodId, 0);
+  const feeding = mount('feeding');
+  await feeding.initialize();
+  assert.deepEqual(states(feeding), options);
+  select(feeding, 3);
+  select(feeding, 4);
+  assert.deepEqual(feeding.data.foodIds, [3, 4]);
+  select(feeding, 3);
+  assert.deepEqual(feeding.data.foodIds, [4]);
+
+  failSummary = true;
+  await feeding.initialize();
+  assert.equal(feeding.data.ready, true);
+  assert.equal(feeding.data.allergyUnavailable, true);
+  assert.deepEqual(states(feeding), options.map(([name]) => [name, '']));
 });
 
 test('management pages list records and mount their editor only on demand', () => {

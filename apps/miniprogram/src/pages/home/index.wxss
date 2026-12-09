@@ -51,7 +51,17 @@ button.homeLink {
 
 .temperatureWarning { color: #ed9839; background: #ed983920; border-radius: 28rpx; padding: 18rpx; margin-top: 18rpx; font-size: calc(var(--font, 30rpx) - 3rpx); }
 .allergyBackdrop { position: fixed; z-index: 20; inset: 0; display: flex; align-items: flex-end; background: #00000070; }
-.allergySheet { box-sizing: border-box; padding: 35rpx 38rpx; width: 100%; max-height: 75vh; border-radius: 42rpx 42rpx 0 0; background: var(--card); }
+.allergySheet { display: flex; flex-direction: column; box-sizing: border-box; padding: 35rpx 38rpx; width: 100%; max-height: 75vh; border-radius: 42rpx 42rpx 0 0; background: var(--card); }
+.allergyHeader { flex: none; }
+.allergyResults { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.allergyGroup { padding: 20rpx 0; border-bottom: 1rpx solid var(--line); }
+.allergyGroupTitle { margin-bottom: 12rpx; font-weight: 650; }
+.allergyFoods { display: flex; flex-wrap: wrap; gap: 10rpx; }
+.allergyFood { box-sizing: border-box; max-width: 100%; padding: 8rpx 16rpx; border-radius: 18rpx; overflow-wrap: anywhere; }
+.allergyFoodSafe { background: #e4f5e9; color: #225a35; }
+.allergyFoodPossible { background: #fff3d5; color: #735012; }
+.allergyFoodAlert { background: #fce6e8; color: #8a303c; }
+button.allergyRecord { flex: none; width: 100%; margin: 24rpx 0 0; }
 .closeAllergy { width: 70rpx; justify-content: flex-end; }
 
 .switcherOverlay { position: fixed; z-index: 40; inset: 0; }

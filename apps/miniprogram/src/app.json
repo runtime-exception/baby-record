@@ -7,6 +7,7 @@
     "pages/profile/index",
     "pages/login/index",
     "pages/onboarding/index",
+    "pages/family/index",
     "pages/baby/index",
     "pages/members/index",
     "pages/web-login/index",

@@ -1,0 +1,32 @@
+<page-meta page-style="{{appearanceStyle}}" />
+<view class="screen detailScreen">
+  <view class="detailHeader">
+    <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
+    <view class="heading">绑定宝宝</view>
+  </view>
+  <view class="panel">
+    <text class="fieldTitle">宝宝 ID</text>
+    <input type="text" value="{{babyId}}" maxlength="16" disabled="{{busy}}" bindinput="field" placeholder="输入家人发给你的 16 位宝宝 ID" />
+    <view class="field">
+      <text class="fieldTitle">你与宝宝的关系</text>
+      <picker class="bindingRole" range="{{labels}}" value="{{roleIndex}}" disabled="{{busy}}" bindchange="setRole">
+        <view class="{{roleIndex ? '' : 'muted'}}">{{labels[roleIndex]}}</view>
+      </picker>
+    </view>
+    <view class="muted field">提交后需由宝宝管理员审批。</view>
+    <button class="primary submitBinding" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">提交申请</button>
+  </view>
+  <view class="panel">
+    <view class="row">
+      <view class="title">我的申请</view>
+      <button class="textAction" disabled="{{loading}}" bindtap="refresh">刷新</button>
+    </view>
+    <view class="empty" wx:if="{{loading}}">正在加载申请…</view>
+    <button class="error" wx:elif="{{error}}" bindtap="refresh">{{error}} · 点击重试</button>
+    <view class="empty" wx:elif="{{!applications.length}}">暂无待处理或已关闭的申请</view>
+    <view class="row line" wx:for="{{applications}}" wx:key="babyId">
+      <text>宝宝 {{item.babyId}}</text><text class="muted">{{item.label}}</text>
+    </view>
+    <button wx:if="{{hasBaby}}" class="section" bindtap="goHome">返回首页</button>
+  </view>
+</view>

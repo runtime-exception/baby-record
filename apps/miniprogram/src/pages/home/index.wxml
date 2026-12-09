@@ -1,4 +1,4 @@
-<page-meta page-style="{{appearanceStyle}}{{switcherOpen ? ';overflow:hidden' : ''}}" />
+<page-meta page-style="{{appearanceStyle}}{{switcherOpen || showAllergy ? ';overflow:hidden' : ''}}" />
 <view class="screen tabScreen">
   <view wx:if="{{loading && !baby}}" class="empty">加载中…</view>
   <button wx:if="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
@@ -38,14 +38,27 @@
       <text class="linkChevron">{{showAllergy ? '⌄' : '›'}}</text>
     </button>
     <view wx:if="{{showAllergy}}" class="allergyBackdrop" bindtap="toggleAllergy">
-      <scroll-view scroll-y class="allergySheet" catchtap="keepAllergyOpen">
-        <view class="row"><view class="title">宝宝辅食排敏</view><button class="textAction closeAllergy" bindtap="toggleAllergy">关闭</button></view>
-        <view wx:if="{{!summary.foodAllergySummary.allergic.length && !summary.foodAllergySummary.possible.length && !summary.foodAllergySummary.notAllergic.length}}" class="empty">暂无排敏记录</view>
-        <view class="line muted" wx:for="{{summary.foodAllergySummary.allergic}}" wx:key="foodId">{{item.foodName}} · 过敏</view>
-        <view class="line muted" wx:for="{{summary.foodAllergySummary.possible}}" wx:key="foodId">{{item.foodName}} · 可能过敏</view>
-        <view class="line muted" wx:for="{{summary.foodAllergySummary.notAllergic}}" wx:key="foodId">{{item.foodName}} · 未发现过敏</view>
-        <button class="primary section" data-kind="foodAllergy" bindtap="open">记录辅食排敏</button>
-      </scroll-view>
+      <view class="allergySheet" catchtap="keepAllergyOpen" aria-role="dialog" aria-label="宝宝辅食排敏">
+        <view class="row allergyHeader"><view class="title">宝宝辅食排敏</view><button class="textAction closeAllergy" bindtap="toggleAllergy">关闭</button></view>
+        <view class="allergyResults">
+          <view class="allergyGroup">
+            <view class="allergyGroupTitle">不过敏 <text aria-hidden="true">✅</text></view>
+            <view wx:if="{{summary.foodAllergySummary.notAllergic.length}}" class="allergyFoods">
+              <text wx:for="{{summary.foodAllergySummary.notAllergic}}" wx:key="foodId" class="allergyFood allergyFoodSafe">{{item.foodName}}</text>
+            </view>
+            <view wx:else class="muted">暂无不过敏记录</view>
+          </view>
+          <view class="allergyGroup">
+            <view class="allergyGroupTitle">过敏 <text aria-hidden="true">❌</text></view>
+            <view wx:if="{{summary.foodAllergySummary.allergic.length || summary.foodAllergySummary.possible.length}}" class="allergyFoods">
+              <text wx:for="{{summary.foodAllergySummary.allergic}}" wx:key="foodId" class="allergyFood allergyFoodAlert">{{item.foodName}}</text>
+              <text wx:for="{{summary.foodAllergySummary.possible}}" wx:key="foodId" class="allergyFood allergyFoodPossible">{{item.foodName}} · 可能过敏</text>
+            </view>
+            <view wx:else class="muted">暂无过敏或可能过敏记录</view>
+          </view>
+        </view>
+        <button class="primary allergyRecord" bindtap="recordAllergy">记录辅食排敏</button>
+      </view>
     </view>
     <view class="sectionCaption quickCaption">快捷操作</view>
     <view class="panel shortcuts homeShortcuts">

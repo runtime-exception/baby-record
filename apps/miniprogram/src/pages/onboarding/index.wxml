@@ -3,7 +3,7 @@
   <view class="panel hero onboardingHero">
     <view class="heroCopy">
       <view class="heading">宝宝成长记录</view>
-      <view class="subtitle muted">添加宝宝，开始记录每天的成长。</view>
+      <view class="subtitle muted">添加或绑定宝宝，开始记录每天的成长。</view>
     </view>
     <view class="heroMark">👶</view>
   </view>
@@ -14,6 +14,14 @@
       <view class="actionBody">
         <view class="actionTitle">添加宝宝</view>
         <view class="actionCaption">新建宝宝档案，开始记录成长</view>
+      </view>
+      <view class="actionChevron">›</view>
+    </button>
+    <button class="onboardingAction" hover-class="actionPressed" bindtap="bindBaby">
+      <view class="actionIcon bindIcon">🔗</view>
+      <view class="actionBody">
+        <view class="actionTitle">绑定宝宝</view>
+        <view class="actionCaption">输入宝宝 ID，向管理员申请加入</view>
       </view>
       <view class="actionChevron">›</view>
     </button>

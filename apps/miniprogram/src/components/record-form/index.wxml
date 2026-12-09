@@ -11,6 +11,18 @@
   </view>
 </template>
 
+<template name="foodChoiceGrid">
+  <view class="formLabel">选择辅食</view>
+  <view wx:if="{{allergyUnavailable && foodChoices.length}}" class="inputCaption">排敏状态暂时无法加载</view>
+  <view wx:if="{{foodChoices.length}}" class="foodGrid">
+    <button wx:for="{{foodChoices}}" wx:key="id" class="foodChoice {{item.conclusion}} {{item.selected ? 'foodSelected' : ''}}" data-id="{{item.id}}" disabled="{{busy}}" aria-label="{{item.conclusionLabel ? item.name + '，' + item.conclusionLabel : item.name}}" aria-pressed="{{item.selected}}" bindtap="chooseFood">
+      <text class="foodChoiceText">{{item.emoji ? item.emoji + ' ' : ''}}{{item.name}}</text>
+      <text wx:if="{{item.selected}}" class="foodCheck" aria-hidden="true">✓</text>
+    </button>
+  </view>
+  <view wx:else class="muted">请在「我的 → 辅食管理」添加</view>
+</template>
+
 <view hidden="{{embedded && customOpen}}" class="screen detailScreen recordForm {{parent === 'other' ? kind + ' otherForm' : kind}}">
   <view class="detailHeader">
     <button class="backButton" aria-label="返回" disabled="{{busy}}" bindtap="back"><view class="backChevron"></view></button>
@@ -67,11 +79,7 @@
         <view class="field" wx:if="{{recordId}}"><text class="fieldTitle">时长（分钟）</text><input type="number" data-key="durationMinutes" value="{{durationMinutes}}" bindinput="field" /></view>
       </view>
       <view class="panel formPanel" wx:if="{{kind === 'feeding' && hasFood}}">
-        <view class="formLabel">选择辅食</view>
-        <view class="optionGrid twoOptions dictionaryOptions">
-          <button wx:for="{{foodChoices}}" wx:key="id" class="{{item.selected ? 'chosen' : ''}}" data-key="foodIds" data-value="{{item.id}}" bindtap="toggleItem">{{item.emoji}} {{item.name}}</button>
-        </view>
-        <view wx:if="{{!foodChoices.length}}" class="muted">请在「我的 → 辅食管理」添加</view>
+        <template is="foodChoiceGrid" data="{{foodChoices, allergyUnavailable, busy}}" />
       </view>
       <view wx:if="{{kind === 'feeding' && !recordId}}" class="panel formPanel">
         <view class="row">
@@ -117,9 +125,7 @@
         <view class="field" wx:if="{{recordId}}"><text class="formLabel">头围（cm）</text><input type="digit" data-key="headCircumference" value="{{headCircumference}}" bindinput="field" /></view>
       </view>
       <view class="panel formPanel" wx:if="{{kind === 'foodAllergy'}}">
-        <view class="formLabel">辅食排敏</view>
-        <picker wx:if="{{foods.length}}" range="{{foodOptions}}" value="{{foodPickerIndex}}" bindchange="chooseFood">{{foodName || '选择辅食'}}</picker>
-        <view wx:else class="muted">暂无待排敏的辅食</view>
+        <template is="foodChoiceGrid" data="{{foodChoices, allergyUnavailable, busy}}" />
       </view>
       <template wx:if="{{kind === 'temperature' || kind === 'sleep'}}" is="recordTime" data="{{label:kind === 'temperature' ? '测量时间' : '开始时间', date, time, today, quickTime:kind === 'temperature', timePresets}}" />
       <view class="panel formPanel exerciseMeasurement" wx:if="{{kind === 'activity' && eventType === '运动'}}">
