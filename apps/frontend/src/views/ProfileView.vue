@@ -113,7 +113,7 @@ async function logout() {
       <div class="bg-gradient-to-br from-ios-blue to-ios-teal rounded-3xl p-5 shadow-soft text-white">
         <div class="flex items-center gap-3">
           <button
-            class="relative w-16 h-16 rounded-full bg-white/25 flex items-center justify-center text-4xl overflow-hidden disabled:opacity-70"
+            class="relative w-16 h-16 shrink-0 rounded-full bg-white/25 flex items-center justify-center text-4xl overflow-hidden disabled:opacity-70"
             :disabled="avatarBusy"
             aria-label="更换宝宝头像"
             @click="baby.membership.isAdmin && avatarInput?.click()"
@@ -125,16 +125,15 @@ async function logout() {
             </span>
           </button>
           <input ref="avatarInput" type="file" accept="image/*" capture="user" class="hidden" @change="chooseAvatar" />
-          <div class="flex-1 min-w-0">
+          <div class="flex flex-1 min-w-0 items-center gap-2">
             <h2 class="text-xl font-bold truncate">{{ babyDisplayName }}</h2>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-xs bg-white/25 px-2.5 py-1 rounded-full">
+            <span class="shrink-0 whitespace-nowrap text-xs bg-white/25 px-2.5 py-1 rounded-full">
               {{ GENDER_LABELS[baby.gender] }}
             </span>
             <button
-              class="w-7 h-7 rounded-full bg-white/25 flex items-center justify-center text-sm active:scale-90 transition"
               v-if="baby.membership.isAdmin"
+              class="ml-auto w-7 h-7 shrink-0 rounded-full bg-white/25 flex items-center justify-center text-sm active:scale-90 transition"
+              aria-label="编辑宝宝"
               @click="router.push('/baby/edit')"
             >
               ✎
@@ -197,6 +196,14 @@ async function logout() {
     <section class="px-5 mt-4">
       <h2 class="text-sm font-semibold text-ios-secondary mb-2 px-1">记录配置</h2>
       <div class="space-y-3">
+        <RouterLink class="flex items-center gap-3 rounded-3xl bg-ios-card p-4 shadow-card" to="/profile/opened-items">
+          <span class="text-2xl" aria-hidden="true">⏰</span>
+          <div class="flex-1">
+            <p class="text-sm font-semibold text-ios-label">开封物品</p>
+            <p class="text-xs text-ios-secondary mt-0.5">查看保质期限和到期提醒</p>
+          </div>
+          <span class="text-xl text-ios-secondary" aria-hidden="true">›</span>
+        </RouterLink>
         <button
           class="w-full bg-ios-card rounded-3xl p-4 shadow-card flex items-center gap-3 active:scale-[0.98] transition-transform"
           @click="router.push('/profile/foods')"
@@ -230,6 +237,14 @@ async function logout() {
           </div>
           <span class="text-ios-secondary text-xl">›</span>
         </button>
+        <RouterLink class="flex items-center gap-3 rounded-3xl bg-ios-card p-4 shadow-card" to="/profile/scheduled-tasks">
+          <span class="text-2xl" aria-hidden="true">📆</span>
+          <div class="flex-1">
+            <p class="text-sm font-semibold text-ios-label">定时任务</p>
+            <p class="text-xs text-ios-secondary mt-0.5">每天自动添加补剂和辅食记录</p>
+          </div>
+          <span class="text-xl text-ios-secondary" aria-hidden="true">›</span>
+        </RouterLink>
       </div>
     </section>
 

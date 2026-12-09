@@ -20,7 +20,7 @@ vi.mock('@/api/growth', () => ({
   growthApi: { latest: mocks.latestGrowth, create: vi.fn() },
 }));
 vi.mock('@/api/activity', () => ({ activityApi: { create: vi.fn() } }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }), useRoute: () => ({ query: {} }) }));
 vi.mock('@/stores/baby', () => ({
   useBabyStore: () => ({ currentBaby: { id: 'a1b2c3d4e5f60718' } }),
 }));

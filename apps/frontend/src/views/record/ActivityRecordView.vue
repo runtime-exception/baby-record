@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { useAppFeedback } from '@/design-system/feedback';
 import AppInput from '@/design-system/AppInput.vue';
 import AppHeader from '@/components/AppHeader.vue';
@@ -21,11 +21,11 @@ import type { SupplementConfigVo } from '@baby-record/shared';
 type Category = 'supplement' | 'allergy' | 'exercise' | 'bath' | 'other' | 'height' | 'weight';
 
 const router = useRouter();
+const route = useRoute();
 const message = useAppFeedback();
 const babyStore = useBabyStore();
 const userStore = useUserStore();
 
-const category = ref<Category>('supplement');
 const categoryOptions: { label: string; value: Category; icon: string }[] = [
   { label: '补剂', value: 'supplement', icon: '💊' },
   { label: '辅食排敏', value: 'allergy', icon: '🔎' },
@@ -35,6 +35,7 @@ const categoryOptions: { label: string; value: Category; icon: string }[] = [
   { label: '身高', value: 'height', icon: '📏' },
   { label: '体重', value: 'weight', icon: '⚖️' },
 ];
+const category = ref<Category>(categoryOptions.find(({ value }) => value !== 'allergy' && value === route?.query.category)?.value ?? 'supplement');
 
 const isSupplement = computed(() => category.value === 'supplement');
 const isExercise = computed(() => category.value === 'exercise');
@@ -137,7 +138,7 @@ watch(category, async (metric, _, onCleanup) => {
   } catch {
     // 网络异常时保留默认值
   }
-});
+}, { immediate: true });
 
 async function onSubmit() {
   const baby = babyStore.currentBaby;

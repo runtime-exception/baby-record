@@ -80,6 +80,18 @@ const routes: RouteRecordRaw[] = [
         meta: { tab: 'profile' },
       },
       {
+        path: 'profile/opened-items',
+        name: 'profile-opened-items',
+        component: () => import('@/views/OpenedItemsView.vue'),
+        meta: { tab: 'profile' },
+      },
+      {
+        path: 'profile/scheduled-tasks',
+        name: 'profile-scheduled-tasks',
+        component: () => import('@/views/ScheduledTasksView.vue'),
+        meta: { tab: 'profile' },
+      },
+      {
         path: 'profile/foods',
         name: 'profile-foods',
         component: () => import('@/views/FoodManagementView.vue'),

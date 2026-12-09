@@ -11,7 +11,7 @@ vi.mock('@/api/exercise-config', () => ({ exerciseConfigApi: { list: mocks.list 
 vi.mock('@/api/supplement-config', () => ({ supplementConfigApi: { list: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/api/activity', () => ({ activityApi: { create: mocks.create, update: mocks.update } }));
 vi.mock('@/api/growth', () => ({ growthApi: { latest: vi.fn().mockResolvedValue(null) } }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }), useRoute: () => ({ query: {} }) }));
 vi.mock('@/stores/baby', () => ({ useBabyStore: () => ({ currentBaby: { id: 'a1b2c3d4e5f60718' } }) }));
 vi.mock('@/stores/user', () => ({ useUserStore: () => ({ currentUser: { id: 9 } }) }));
 vi.mock('@/stores/theme', () => ({ useThemeStore: () => ({ seniorMode: false }) }));
