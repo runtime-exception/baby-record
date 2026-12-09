@@ -19,6 +19,30 @@
 .twoOptions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .fourOptions { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .dictionaryOptions button { padding: 26rpx 20rpx; color: var(--text); text-align: left; border: 1rpx solid var(--line); }
+.foodGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14rpx; }
+.foodGrid button.foodChoice {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 86rpx;
+  margin: 0;
+  padding: 16rpx 20rpx;
+  border: 2rpx solid var(--line);
+  border-radius: 28rpx;
+  background: var(--input);
+  color: var(--text);
+  text-align: left;
+  font-size: calc(var(--font, 30rpx) - 6rpx);
+}
+.foodGrid button.NOT_ALLERGIC { background: #e4f5e9; border-color: #c5e4ce; color: #225a35; }
+.foodGrid button.POSSIBLE { background: #fff3d5; border-color: #eed9a5; color: #735012; }
+.foodGrid button.ALLERGIC { background: #fce6e8; border-color: #efc7cd; color: #8a303c; }
+.foodGrid button.foodSelected { border-color: var(--formAccent); box-shadow: inset 0 0 0 1rpx var(--formAccent); }
+.foodChoiceText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.foodCheck { flex: none; font-size: 28rpx; }
 .measurePicker { position: relative; min-height: 92rpx; padding: 22rpx; text-align: center; font-weight: 650; font-size: calc(var(--font, 30rpx) + 3rpx); }
 .measurePicker text { position: absolute; right: 18rpx; color: var(--muted); }
 .featureLabel { display: flex; align-items: center; gap: 16rpx; font-weight: 600; }

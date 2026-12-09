@@ -10,5 +10,6 @@ Page({
     } catch (error) { report(error); }
   },
   add() { wx.navigateTo({ url: '/pages/baby/index' }); },
+  bindBaby() { wx.navigateTo({ url: '/pages/family/index' }); },
   logout,
 });

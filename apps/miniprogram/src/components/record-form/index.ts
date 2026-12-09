@@ -40,6 +40,7 @@ type RecordValue = {
   observations?: FoodAllergyObservations; [key: string]: unknown;
 };
 type Option<T> = T & { selected: boolean };
+type FoodChoice = FoodVo & { conclusion: AllergyConclusion | ''; conclusionLabel: string };
 const selectedOptions = <T, K>(items: T[], selected: K[], key: (item: T) => K): Option<T>[] =>
   items.map((item) => ({ ...item, selected: selected.includes(key(item)) }));
 
@@ -60,7 +61,7 @@ Component({
     feedingComponents: ['BREAST_MILK'] as FeedingComponent[], componentLabels: labelOptions(FEEDING_TYPE_LABELS).filter((item) => item.value !== 'MIXED'),
     amountMl: '120', durationMinutes: '', temperature: '36.5', degrees: 36, decimal: 5, remark: '', height: '', weight: '', headCircumference: '',
     originalFoodId: 0,
-    foodIds: [] as number[], foods: [] as FoodVo[], foodOptions: [] as string[], foodId: 0, foodName: '', foodPickerIndex: 0,
+    foodIds: [] as number[], foods: [] as FoodChoice[], foodId: 0, allergyUnavailable: false,
     includeSupplements: false, supplementIds: [] as number[], supplements: [] as SupplementConfigVo[], name: '',
     amount: '', unit: '', eventType: '运动', metric: '',
     description: '', exercises: [] as ExerciseConfigVo[], exerciseTypes: [] as string[],
@@ -104,11 +105,12 @@ Component({
     const id = this.data.recordId;
     const now = new Date();
     const start = new Date(now.getTime() - 3600_000);
+    const usesFoods = kind === 'feeding' || kind === 'foodAllergy';
     this.setData({
       kind, ready: false, error: '', today: dateString(now), date: dateString(now), time: timeString(now),
       typeOptions: kind === 'sleep' ? labelOptions(SLEEP_TYPE_LABELS) : kind === 'diaper' ? labelOptions(DIAPER_TYPE_LABELS) : [],
       type: kind === 'sleep' ? sleepTypeFor(now) : kind === 'diaper' ? 'BOTH' : '',
-      ...(kind === 'foodAllergy' && { foodId: 0, originalFoodId: 0, foodName: '', foodPickerIndex: 0,
+      ...(kind === 'foodAllergy' && { foodId: 0, originalFoodId: 0,
         observations: blankObservations(), finalConclusion: '' }),
     });
     const option = recordOptions.find((item) => item.type === this.data.entry);
@@ -119,27 +121,33 @@ Component({
       if (!baby) return;
       const [record, activeFoods, supplements, exercises, sleeps, latestTemperature, dashboard] = await Promise.all([
         id ? api<RecordValue>(definition.path + '/' + id) : Promise.resolve(null),
-        kind === 'feeding' || kind === 'foodAllergy' ? api<FoodVo[]>('/foods') : Promise.resolve([]),
+        usesFoods ? api<FoodVo[]>('/foods') : Promise.resolve([]),
         kind === 'feeding' || kind === 'supplement' ? api<SupplementConfigVo[]>('/supplement-configs') : Promise.resolve([]),
         kind === 'activity' && (id || this.data.eventType === '运动') ? api<ExerciseConfigVo[]>('/exercise-configs') : Promise.resolve([]),
         kind === 'sleep' && !id ? api<PaginatedResult<SleepVo>>('/sleeps', 'GET', { babyId: baby.id, ongoing: true, pageSize: 1 }) : Promise.resolve(null),
         kind === 'temperature' && !id ? api<TemperatureVo | null>('/temperatures/latest', 'GET', { babyId: baby.id }) : Promise.resolve(null),
-        kind === 'foodAllergy' ? api<Pick<DashboardData, 'foodAllergySummary'>>('/dashboard', 'GET', { babyId: baby.id }) : Promise.resolve(null),
+        usesFoods ? api<Pick<DashboardData, 'foodAllergySummary'>>('/dashboard', 'GET', { babyId: baby.id }).catch(() => null) : Promise.resolve(null),
       ]);
+      if (!isCurrentBaby(baby.id)) return;
       if (record && record.babyId !== baby.id) throw new Error('请切换到该记录所属的宝宝');
-      let foods = activeFoods;
-      if (dashboard) {
+      const conclusions = new Map<number, AllergyConclusion>();
+      if (dashboard?.foodAllergySummary) {
         const { allergic, possible, notAllergic } = dashboard.foodAllergySummary;
-        const testedFoodIds = new Set([...allergic, ...possible, ...notAllergic].map((item) => item.foodId));
-        foods = activeFoods.filter((food) => !testedFoodIds.has(food.id));
+        for (const item of notAllergic) conclusions.set(item.foodId, 'NOT_ALLERGIC');
+        for (const item of possible) conclusions.set(item.foodId, 'POSSIBLE');
+        for (const item of allergic) conclusions.set(item.foodId, 'ALLERGIC');
       }
+      const availableFoods = [...activeFoods];
       for (const food of record?.foods ?? (record?.food ? [record.food] : [])) {
-        if (!foods.some((item) => item.id === food.id)) foods.push(food);
+        if (!availableFoods.some((item) => item.id === food.id)) availableFoods.push(food);
       }
+      const foods: FoodChoice[] = availableFoods.map((food) => {
+        const conclusion = conclusions.get(food.id) ?? '';
+        return { ...food, conclusion, conclusionLabel: conclusion ? ALLERGY_CONCLUSION_LABELS[conclusion] : '' };
+      });
       const existingExerciseTypes = record?.exerciseTypes ?? [];
       this.setData({
-        babyId: baby.id, foods,
-        foodOptions: ['选择辅食', ...foods.map((item) => (item.emoji ? item.emoji + ' ' : '') + item.name)],
+        babyId: baby.id, foods, allergyUnavailable: usesFoods && !dashboard?.foodAllergySummary,
         supplements,
         exercises: [...exercises, ...existingExerciseTypes.filter((name) => !exercises.some((item) => item.name === name))
           .map((name, index) => ({ id: -index - 1, name, emoji: null, isActive: false, updatedTime: '', createdTime: '',
@@ -180,19 +188,18 @@ Component({
         endDate: end ? dateString(end) : dateString(), endTime: end ? timeString(end) : timeString() }),
       ...(kind === 'activity' && { exerciseTypes: record.exerciseTypes ?? [] }),
       ...(kind === 'foodAllergy' && {
-        foodId: record.foodId ?? 0, originalFoodId: record.foodId ?? 0, foodName: record.food?.name ?? '',
-        foodPickerIndex: this.data.foods.findIndex((food) => food.id === record.foodId) + 1,
+        foodId: record.foodId ?? 0, originalFoodId: record.foodId ?? 0,
         observations: record.observations ?? blankObservations(),
       }),
     });
   },
   updateOptions() {
-    const { feedingComponents, componentLabels, foods, foodIds, supplements, supplementIds, exercises, exerciseTypes } = this.data;
+    const { kind, feedingComponents, componentLabels, foods, foodIds, foodId, supplements, supplementIds, exercises, exerciseTypes } = this.data;
     this.setData({
       isMilk: feedingComponents.some((component) => component !== 'COMPLEMENTARY_FOOD'),
       hasFood: feedingComponents.includes('COMPLEMENTARY_FOOD'),
       componentChoices: selectedOptions(componentLabels, feedingComponents, (item) => item.value),
-      foodChoices: selectedOptions(foods, foodIds, (item) => item.id),
+      foodChoices: selectedOptions(foods, kind === 'foodAllergy' ? [foodId] : foodIds, (item) => item.id),
       supplementChoices: selectedOptions(supplements, supplementIds, (item) => item.id),
       exerciseChoices: selectedOptions(exercises, exerciseTypes, (item) => item.name),
     });
@@ -239,17 +246,20 @@ Component({
       const items = next.map((name) => this.data.exercises.find((item) => item.name === name)).filter((item): item is ExerciseConfigVo => !!item);
       const preferred = exerciseDefaults(items);
       this.setData({ exerciseTypes: next, amount: preferred?.defaultAmount ?? '', unit: preferred?.defaultUnit ?? '' });
-    } else if (key === 'foodIds' || key === 'supplementIds') {
+    } else if (key === 'supplementIds') {
       const id = Number(value);
       const current = this.data[key];
       this.setData({ [key]: current.includes(id) ? current.filter((item) => item !== id) : [...current, id] });
     }
     this.updateOptions();
   },
-  chooseFood(event: WxInput) {
-    const index = Number(event.detail.value);
-    const food = this.data.foods[index - 1];
-    this.setData({ foodPickerIndex: food ? index : 0, foodId: food?.id ?? 0, foodName: food?.name ?? '' });
+  chooseFood(event: WxEvent) {
+    const id = Number(event.currentTarget.dataset.id);
+    const { busy, kind, foods, foodIds } = this.data;
+    if (busy || !foods.some((food) => food.id === id)) return;
+    if (kind === 'foodAllergy') this.setData({ foodId: id });
+    else this.setData({ foodIds: foodIds.includes(id) ? foodIds.filter((item) => item !== id) : [...foodIds, id] });
+    this.updateOptions();
   },
   chooseSupplement(event: WxEvent) {
     const supplement = this.data.supplements[Number(event.currentTarget.dataset.index)];

@@ -1,0 +1,2 @@
+.bindingRole { display: flex; align-items: center; }
+button.submitBinding { width: 100%; margin: 24rpx 0 0; }

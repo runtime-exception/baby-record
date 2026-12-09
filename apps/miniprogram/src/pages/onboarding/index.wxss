@@ -71,6 +71,10 @@ button.onboardingAction {
   font-weight: 600;
 }
 
+.bindIcon {
+  background: #007aff1f;
+}
+
 .actionBody {
   flex: 1;
   min-width: 0;

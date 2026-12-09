@@ -253,6 +253,10 @@ Page({
     }
   },
   toggleAllergy() { this.setData({ showAllergy: !this.data.showAllergy }); },
+  recordAllergy() {
+    this.setData({ showAllergy: false });
+    openRecord('foodAllergy');
+  },
   keepAllergyOpen() {},
   history() { wx.navigateTo({ url: '/pages/history-detail/index' }); },
 });
