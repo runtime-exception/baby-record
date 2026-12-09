@@ -16,7 +16,7 @@ let requestBaby: string | null = null;
 export function setRequestBaby(id: string | null) { requestBaby = id; }
 
 instance.interceptors.request.use((config) => {
-  if (requestBaby && /^\/(foods|exercise-configs|supplement-configs)(?:\/|$)/.test(config.url ?? '')) {
+  if (requestBaby && /^\/(foods|exercise-configs|supplement-configs|opened-items|scheduled-tasks)(?:\/|$)/.test(config.url ?? '')) {
     config.headers.set('X-Baby-Id', String(requestBaby));
   }
   return config;

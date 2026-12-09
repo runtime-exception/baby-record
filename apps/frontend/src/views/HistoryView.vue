@@ -53,7 +53,9 @@ const message = useAppFeedback();
 const today = new Date(); today.setHours(0, 0, 0, 0);
 const startOfMonth = new Date(); startOfMonth.setDate(1); startOfMonth.setHours(0, 0, 0, 0);
 const dateRange = ref<[number, number] | null>([startOfMonth.getTime(), today.getTime()]);
-const selectedType = ref<'all' | TimelineEntry['type']>('all');
+const selectedTypes = ref<TimelineEntry['type'][]>([]);
+const pendingTypes = ref<TimelineEntry['type'][]>([]);
+const filterOpen = ref(false);
 const loading = ref(false);
 const items = ref<TimelineEntry[]>([]);
 const editingEntry = ref<TimelineEntry | null>(null);
@@ -222,9 +224,27 @@ function handleItemClick(entry: TimelineEntry) {
   detailEntry.value = entry;
 }
 
-const filteredItems = computed(() => selectedType.value === 'all' ? items.value : items.value.filter((item) => item.type === selectedType.value));
-function isEarliestRecordOfDay(item: TimelineEntry, index: number): boolean {
-  return index === filteredItems.value.length - 1 || fmtDate(item.time) !== fmtDate(filteredItems.value[index + 1].time);
+const filteredItems = computed(() => selectedTypes.value.length
+  ? items.value.filter((item) => selectedTypes.value.includes(item.type))
+  : items.value);
+function startsDay(item: TimelineEntry, index: number): boolean {
+  return index === 0 || fmtDate(item.time) !== fmtDate(filteredItems.value[index - 1].time);
+}
+
+function openFilters() {
+  pendingTypes.value = [...selectedTypes.value];
+  filterOpen.value = true;
+}
+
+function toggleType(type: TimelineEntry['type']) {
+  pendingTypes.value = pendingTypes.value.includes(type)
+    ? pendingTypes.value.filter((value) => value !== type)
+    : [...pendingTypes.value, type];
+}
+
+function applyFilters() {
+  selectedTypes.value = [...pendingTypes.value];
+  filterOpen.value = false;
 }
 
 function fmtTimelineDate(time: string): string {
@@ -238,10 +258,11 @@ function creatorName(item: TimelineEntry): string {
 function creatorRole(item: TimelineEntry): string {
   return item.raw.creator ? USER_ROLE_LABELS[item.raw.creator.role] : '未知用户';
 }
-const typeOptions: { label: string; value: 'all' | TimelineEntry['type'] }[] = [
-  { label: '全部', value: 'all' }, { label: '喂养', value: 'feeding' }, { label: '纸尿裤', value: 'diaper' },
-  { label: '睡眠', value: 'sleep' }, { label: '补剂', value: 'supplement' }, { label: '活动', value: 'activity' }, { label: '体温', value: 'temperature' },
-  { label: '排敏', value: 'foodAllergy' }, { label: '成长', value: 'growth' },
+const typeOptions: { icon: string; label: string; value: TimelineEntry['type'] }[] = [
+  { icon: '🍼', label: '喂养', value: 'feeding' }, { icon: '🧷', label: '纸尿裤', value: 'diaper' },
+  { icon: '😴', label: '睡眠', value: 'sleep' }, { icon: '💊', label: '补剂', value: 'supplement' },
+  { icon: '🤸', label: '活动', value: 'activity' }, { icon: '🌡️', label: '体温', value: 'temperature' },
+  { icon: '🔎', label: '辅食排敏', value: 'foodAllergy' }, { icon: '📏', label: '成长', value: 'growth' },
 ];
 onMounted(load);
 watch(dateRange, load, { deep: true });
@@ -252,14 +273,13 @@ watch(dateRange, load, { deep: true });
   <div>
     <AppHeader :title="title" :show-back="showBack" />
 
-    <slot name="prepend" />
-
     <div class="px-5 mt-4">
       <div class="bg-ios-card rounded-3xl p-4 shadow-card">
         <p class="text-sm font-medium text-ios-secondary mb-2">时间范围</p>
         <AppDateRangePicker v-model:value="dateRange" :is-date-disabled="isFutureDate" />
-        <div class="flex gap-2 overflow-x-auto no-scrollbar mt-3">
-          <button v-for="option in typeOptions" :key="option.value" class="shrink-0 px-3 py-1.5 rounded-xl text-xs" :class="selectedType === option.value ? 'bg-ios-blue text-white' : 'bg-ios-fill text-ios-secondary'" @click="selectedType = option.value">{{ option.label }}</button>
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" class="rounded-xl py-2 text-sm" :class="selectedTypes.length ? 'bg-ios-fill text-ios-secondary' : 'bg-ios-blue text-white'" :aria-pressed="!selectedTypes.length" @click="selectedTypes = []">全部</button>
+          <button type="button" class="rounded-xl py-2 text-sm" :class="selectedTypes.length ? 'bg-ios-blue text-white' : 'bg-ios-fill text-ios-secondary'" aria-haspopup="dialog" @click="openFilters">筛选{{ selectedTypes.length ? `（${selectedTypes.length}）` : '' }}</button>
         </div>
       </div>
     </div>
@@ -269,14 +289,14 @@ watch(dateRange, load, { deep: true });
 
       <div v-else-if="!filteredItems.length" class="flex flex-col items-center py-16 text-center">
         <div class="text-4xl mb-2">📭</div>
-        <p class="text-sm text-ios-secondary">当前筛选条件下暂无记录</p>
+        <p class="text-sm text-ios-secondary">{{ selectedTypes.length ? '没有符合筛选条件的记录' : '暂无记录' }}</p>
       </div>
 
       <TransitionGroup v-else name="list" tag="div" class="relative pb-4">
         <div v-for="(it, i) in filteredItems" :key="it.type + '-' + it.raw.id" class="flex gap-3">
           <div class="flex flex-col items-center w-12 shrink-0 pt-1">
             <span
-              v-if="isEarliestRecordOfDay(it, i)"
+              v-if="startsDay(it, i)"
               class="mb-1 rounded-lg bg-ios-card px-1.5 py-1 text-[10px] font-bold text-ios-label num-display shadow-card whitespace-nowrap"
             >
               {{ fmtTimelineDate(it.time) }}
@@ -315,6 +335,20 @@ watch(dateRange, load, { deep: true });
       </TransitionGroup>
     </div>
 
+    <slot />
+    <AppSheet :open="filterOpen" title="筛选记录" @close="filterOpen = false">
+      <div class="space-y-4 px-5">
+        <div class="grid grid-cols-3 gap-2">
+          <button v-for="option in typeOptions" :key="option.value" type="button" class="rounded-2xl px-1 py-3 text-sm font-semibold" :class="pendingTypes.includes(option.value) ? 'bg-ios-blue text-white' : 'bg-ios-fill text-ios-label'" :aria-pressed="pendingTypes.includes(option.value)" @click="toggleType(option.value)">
+            <span class="mb-1 block text-xl" aria-hidden="true">{{ option.icon }}</span>{{ option.label }}
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" class="rounded-2xl bg-ios-fill py-3 text-ios-label" @click="filterOpen = false">取消</button>
+          <button type="button" class="rounded-2xl bg-ios-blue py-3 font-semibold text-white" @click="applyFilters">确定</button>
+        </div>
+      </div>
+    </AppSheet>
     <EditRecordModal :entry="editingEntry" @close="editingEntry = null" @saved="editingEntry = null; load()" @remove="removeEditingEntry" />
     <AppSheet
       :open="Boolean(detailEntry)"

@@ -211,14 +211,22 @@ const feedingAdvice = computed(() => {
           <img v-if="baby.avatar" :src="mediaUrl(baby.avatar)" alt="宝宝头像" class="w-full h-full rounded-full object-cover" />
           <template v-else>👶</template>
         </div>
-        <div class="min-w-0">
-          <h1 class="text-2xl leading-tight font-bold text-ios-label break-words">{{ baby.nickname || baby.name }}</h1>
-          <p class="text-sm text-ios-secondary mt-0.5 break-words">
-            {{ baby.age.monthAgeText }}<template v-if="growthSummary"> · {{ growthSummary }}</template>
-          </p>
+        <div class="min-w-0 flex-1">
+          <h1 class="flex items-baseline gap-1 text-2xl font-bold leading-tight text-ios-label">
+            <span class="min-w-0 truncate">{{ baby.nickname || baby.name }}</span>
+            <span class="shrink-0 whitespace-nowrap text-base">（{{ baby.age.monthAgeText }}）</span>
+          </h1>
+          <p v-if="growthSummary" class="text-sm text-ios-secondary mt-0.5 break-words">{{ growthSummary }}</p>
         </div>
       </div>
     </header>
+    <div v-if="dashStore.data?.expiredItemCount" class="mt-4 px-5">
+      <RouterLink to="/profile/opened-items" class="flex items-center gap-3 rounded-3xl bg-ios-card p-4 text-sm font-semibold text-ios-label shadow-card">
+        <span aria-hidden="true">⏰</span>
+        <span class="flex-1">{{ dashStore.data.expiredItemCount }} 件开封物品已到期</span>
+        <span class="text-ios-secondary" aria-hidden="true">›</span>
+      </RouterLink>
+    </div>
 
     <!-- 状态卡片 -->
     <section class="px-5 mt-4 space-y-3">

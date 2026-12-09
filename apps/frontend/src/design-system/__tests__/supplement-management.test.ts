@@ -66,19 +66,24 @@ describe('supplement management', () => {
       global: {
         stubs: {
           AppHeader: true,
+          AppToggle: true,
           AppInput: AppInputStub,
           AppPullToRefresh: { template: '<div><slot /></div>' },
-          AppSheet: { template: '<div><slot /></div>' },
+          AppSheet: { props: ['open'], template: '<div v-if="open"><slot /></div>' },
+          teleport: true,
         },
       },
     });
     await flushPromises();
 
+    expect(wrapper.find('input[placeholder="如：维生素D"]').exists()).toBe(false);
+    await buttonByText(wrapper, '＋ 添加补剂').trigger('click');
+
     await wrapper.get('input[placeholder="如：维生素D"]').setValue('乳铁蛋白');
     await wrapper.get('input[placeholder="默认剂量"]').setValue('2');
     await wrapper.get('input[placeholder="默认单位"]').setValue('袋');
     await wrapper.get('button[aria-label="图标 🐟"]').trigger('click');
-    await buttonByText(wrapper, '添加').trigger('click');
+    await wrapper.get('form').trigger('submit');
 
     expect(api.create).toHaveBeenCalledWith({
       name: '乳铁蛋白',
@@ -93,21 +98,23 @@ describe('supplement management', () => {
       global: {
         stubs: {
           AppHeader: true,
+          AppToggle: true,
           AppInput: AppInputStub,
           AppPullToRefresh: { template: '<div><slot /></div>' },
-          AppSheet: { template: '<div><slot /></div>' },
+          AppSheet: { props: ['open'], template: '<div v-if="open"><slot /></div>' },
+          teleport: true,
         },
       },
     });
     await flushPromises();
 
     await buttonByText(wrapper, '编辑').trigger('click');
-    await wrapper.get('input[placeholder="补剂名称"]').setValue('维生素D3');
-    await wrapper.get('input[placeholder="本配置默认剂量"]').setValue('2');
-    await wrapper.get('input[placeholder="本配置默认单位"]').setValue('滴');
+    await wrapper.get('input[placeholder="如：维生素D"]').setValue('维生素D3');
+    await wrapper.get('input[placeholder="默认剂量"]').setValue('2');
+    await wrapper.get('input[placeholder="默认单位"]').setValue('滴');
     const emojiButtons = wrapper.findAll('button[aria-label="图标 💊"]');
     await emojiButtons[emojiButtons.length - 1].trigger('click');
-    await buttonByText(wrapper, '保存').trigger('click');
+    await wrapper.get('form').trigger('submit');
     await flushPromises();
 
     expect(api.update).toHaveBeenCalledWith(1, {

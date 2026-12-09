@@ -66,19 +66,24 @@ describe('exercise management', () => {
       global: {
         stubs: {
           AppHeader: true,
+          AppToggle: true,
           AppInput: AppInputStub,
           AppPullToRefresh: { template: '<div><slot /></div>' },
-          AppSheet: { template: '<div><slot /></div>' },
+          AppSheet: { props: ['open'], template: '<div v-if="open"><slot /></div>' },
+          teleport: true,
         },
       },
     });
     await flushPromises();
 
+    expect(wrapper.find('input[placeholder="如：抬头"]').exists()).toBe(false);
+    await buttonByText(wrapper, '＋ 添加运动').trigger('click');
+
     await wrapper.get('input[placeholder="如：抬头"]').setValue('踢腿');
     await wrapper.get('input[placeholder="默认数量"]').setValue('2');
     await wrapper.findAll('select')[0].setValue('秒');
-    await wrapper.get('input[placeholder="运动图标（选填，如：🧸）"]').setValue('🐟');
-    await buttonByText(wrapper, '添加').trigger('click');
+    await wrapper.get('input[placeholder="运动图标（选填）"]').setValue('🐟');
+    await wrapper.get('form').trigger('submit');
 
     expect(api.create).toHaveBeenCalledWith({
       name: '踢腿',
@@ -93,20 +98,22 @@ describe('exercise management', () => {
       global: {
         stubs: {
           AppHeader: true,
+          AppToggle: true,
           AppInput: AppInputStub,
           AppPullToRefresh: { template: '<div><slot /></div>' },
-          AppSheet: { template: '<div><slot /></div>' },
+          AppSheet: { props: ['open'], template: '<div v-if="open"><slot /></div>' },
+          teleport: true,
         },
       },
     });
     await flushPromises();
 
     await buttonByText(wrapper, '编辑').trigger('click');
-    await wrapper.get('input[placeholder="运动名称"]').setValue('抬头3');
-    await wrapper.get('input[placeholder="本配置默认数量"]').setValue('2');
-    await wrapper.findAll('select')[1].setValue('分钟');
+    await wrapper.get('input[placeholder="如：抬头"]').setValue('抬头3');
+    await wrapper.get('input[placeholder="默认数量"]').setValue('2');
+    await wrapper.get('select').setValue('分钟');
     await wrapper.get('input[placeholder="运动图标（选填）"]').setValue('💊');
-    await buttonByText(wrapper, '保存').trigger('click');
+    await wrapper.get('form').trigger('submit');
     await flushPromises();
 
     expect(api.update).toHaveBeenCalledWith(1, {
