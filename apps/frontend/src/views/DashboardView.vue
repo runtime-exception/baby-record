@@ -8,7 +8,7 @@ import { useRecordStore } from '@/stores/record';
 import StatCard from '@/components/StatCard.vue';
 import QuickActionButton from '@/components/QuickActionButton.vue';
 import { fmtTime, minutesToText } from '@/utils/format';
-import { getTempStatus } from '@baby-record/shared';
+import { getTempStatus, vaccinationReminders } from '@baby-record/shared';
 import AppSheet from '@/design-system/AppSheet.vue';
 import AppPullToRefresh from '@/design-system/AppPullToRefresh.vue';
 
@@ -62,6 +62,8 @@ const quickActions = [
   { icon: '✨', label: '其他', color: 'bg-ios-green/15', to: '/record/activity' },
   { icon: '🌡️', label: '体温', color: 'bg-ios-pink/15', to: '/record/temperature' },
 ];
+
+const vaccineAlerts = computed(() => vaccinationReminders(dashStore.data?.vaccinationReminders ?? []));
 
 const latestTemperature = computed(() => dashStore.data?.latestTemperature || null);
 const allergySummary = computed(() => dashStore.data?.foodAllergySummary ?? {
@@ -227,6 +229,17 @@ const feedingAdvice = computed(() => {
         <span class="text-ios-secondary" aria-hidden="true">›</span>
       </RouterLink>
     </div>
+
+    <section v-if="vaccineAlerts.length" aria-label="疫苗接种提醒" class="mx-5 mt-4 space-y-3">
+      <div v-for="alert in vaccineAlerts" :key="alert.id" class="rounded-3xl bg-ios-card p-4 shadow-card">
+        <p class="text-sm font-semibold">💉 {{ baby.nickname || baby.name }} · {{ alert.name }} {{ alert.doseLabel }}</p>
+        <p class="mt-1 text-xs text-ios-secondary">{{ alert.date }} · {{ alert.text }}</p>
+        <div class="mt-2 flex flex-wrap gap-4 text-sm text-ios-blue">
+          <RouterLink :to="{ name: 'profile-vaccinations', query: { id: alert.id } }">查看计划</RouterLink>
+          <RouterLink :to="{ name: 'record-vaccination', query: { plan: alert.id } }">记录接种</RouterLink>
+        </div>
+      </div>
+    </section>
 
     <!-- 状态卡片 -->
     <section class="px-5 mt-4 space-y-3">

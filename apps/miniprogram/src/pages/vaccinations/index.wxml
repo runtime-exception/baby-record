@@ -1,0 +1,111 @@
+<page-meta page-style="{{appearanceStyle}}{{editor ? ';overflow:hidden' : ''}}" />
+<view class="screen detailScreen managementPage {{dark ? 'theme-dark' : ''}}">
+  <view class="detailHeader">
+    <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
+    <view class="heading">{{selected ? selected.name : '疫苗接种'}}</view>
+  </view>
+  <button wx:if="{{error}}" class="error" bindtap="retry">{{error}} · 点击重试</button>
+  <view wx:elif="{{loading}}" class="empty">加载中…</view>
+  <block wx:elif="{{selected}}">
+    <button class="textAction" bindtap="all">查看全部疫苗</button>
+    <view class="panel vaccinePanel">
+      <view class="row">
+        <view class="progress {{selected.tone}}">{{selected.progress}} · {{selected.state}}</view>
+        <button wx:if="{{selected.next}}" class="textAction" disabled="{{busy}}" bindtap="pause">{{selected.paused ? '恢复提醒' : '暂停提醒'}}</button>
+      </view>
+      <view wx:if="{{selected.overlap && selected.next}}" class="muted">与已添加的疫苗存在成分重叠。请按门诊安排填写预约日，并暂停重复计划的提醒。</view>
+      <block wx:if="{{selected.next}}">
+        <view>{{selected.next.date ? (selected.next.appointment ? '门诊预约日 ' : '预计日期 ') + selected.next.date : selected.version ? '请按门诊安排填写日期' : '待填写日期'}}</view>
+        <view wx:if="{{selected.paused}}" class="muted">提醒已暂停</view>
+        <view class="row">
+          <button class="textAction" bindtap="appointment" disabled="{{busy}}">填写或更改预约日</button>
+          <button class="textAction" bindtap="record">记录接种</button>
+        </view>
+        <block wx:if="{{selected.next.date && !selected.paused}}">
+          <view wx:for="{{selected.next.notifications}}" wx:key="daysBefore" class="row vaccinationSubscription">
+            <view class="muted">前 {{item.daysBefore}} 天微信提醒 · {{item.templateId ? item.label : '待配置'}}</view>
+            <button wx:if="{{item.canSubscribe}}" class="textAction" disabled="{{busy}}" data-days="{{item.daysBefore}}" bindtap="subscribe">订阅</button>
+          </view>
+        </block>
+      </block>
+    </view>
+    <view class="panel configList">
+      <view wx:for="{{selected.doses}}" wx:key="id" class="configItem vaccineDose">
+        <view class="row">
+          <view>{{item.title}} · {{item.actual ? '已接种' : '未接种'}}</view>
+          <button wx:if="{{item.actual}}" class="textAction" data-id="{{item.id}}" bindtap="editRecord">更正时间</button>
+        </view>
+        <view wx:if="{{item.actual}}">{{item.actual}}</view>
+        <view wx:if="{{item.label}}" class="muted">{{item.label}}{{item.interval ? ' · ' + item.interval : ''}}</view>
+      </view>
+    </view>
+    <view class="row">
+      <text wx:if="{{selected.version}}" class="muted">程序来源 · {{selected.version}}</text>
+      <button wx:if="{{selected.completed}}" class="textAction undo" disabled="{{busy}}" bindtap="undo">撤销最近一剂</button>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="row configSearch"><input value="{{search}}" placeholder="搜索疫苗" bindinput="search" /></view>
+    <view wx:if="{{!visiblePlans.length}}" class="empty">{{search ? '没有匹配的疫苗' : '还没有添加疫苗'}}</view>
+    <view wx:else class="panel configList">
+      <view wx:for="{{visiblePlans}}" wx:key="id" class="row configItem" data-id="{{item.id}}" bindtap="detail" hover-class="pressed">
+        <text class="configIcon" aria-hidden="true">💉</text>
+        <view class="configName">
+          <view>{{item.name}}</view>
+          <view wx:if="{{item.next}}" class="muted">{{item.next.date ? item.next.title + ' · ' + item.next.date : '待填写日期'}}{{item.paused ? ' · 提醒已暂停' : ''}}</view>
+        </view>
+        <view class="progress {{item.tone}}">{{item.progress}}<view class="progressLabel">{{item.state}}</view></view>
+      </view>
+    </view>
+  </block>
+</view>
+<view wx:if="{{babyId && !selected && !loading && !error}}" class="managementBar">
+  <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加疫苗</button>
+</view>
+<view wx:if="{{editor}}" class="managementOverlay">
+  <view class="managementBackdrop"></view>
+  <view class="managementDialog" aria-role="dialog" aria-label="{{editor === 'add' ? '添加疫苗' : '门诊预约日'}}">
+    <view class="row managementHeading">
+      <view class="title">{{editor === 'add' ? '添加疫苗' : '门诊预约日'}}</view>
+      <text class="muted">{{babyName}}</text>
+    </view>
+    <scroll-view scroll-y class="managementBody vaccineEditor configEditor">
+      <block wx:if="{{editor === 'add'}}">
+        <view class="row">
+          <button class="textAction" data-key="" bindtap="chooseTemplate">常见疫苗</button>
+          <button class="textAction" data-key="custom" bindtap="chooseTemplate">自定义疫苗</button>
+        </view>
+        <block wx:if="{{templateKey === 'custom'}}">
+          <view class="field"><view class="fieldTitle">疫苗名称</view><input data-key="name" value="{{name}}" maxlength="80" placeholder="输入名称" disabled="{{busy}}" bindinput="field" /></view>
+          <view class="field"><view class="fieldTitle">总剂数</view><input type="number" value="{{count}}" disabled="{{busy}}" bindinput="changeCount" /></view>
+          <view class="field"><view class="fieldTitle">首针日期（可选）</view><picker mode="date" value="{{date}}" data-key="date" bindchange="field">{{date || '选择日期'}} ⌄</picker></view>
+          <view wx:for="{{intervals}}" wx:key="index" class="field">
+            <view class="fieldTitle">第 {{index + 2}} 针与上一针间隔</view>
+            <view class="row">
+              <input type="number" value="{{item.amount}}" data-index="{{index}}" data-key="amount" placeholder="可选" disabled="{{busy}}" bindinput="intervalField" />
+              <picker range="{{labels}}" value="{{item.unitIndex}}" data-index="{{index}}" data-key="unitIndex" bindchange="intervalField">{{labels[item.unitIndex]}} ⌄</picker>
+            </view>
+          </view>
+        </block>
+        <block wx:else>
+          <input value="{{templateSearch}}" placeholder="搜索预设" bindinput="searchTemplates" />
+          <button wx:if="{{templateError}}" class="error" bindtap="loadTemplates">{{templateError}} · 点击重试</button>
+          <view wx:for="{{visibleTemplates}}" wx:key="key" class="templateChoice {{templateKey === item.key ? 'chosenTemplate' : ''}}" data-key="{{item.key}}" bindtap="chooseTemplate" aria-role="button" aria-pressed="{{templateKey === item.key}}">
+            <view>{{item.name}}</view>
+            <view class="muted">{{item.category}} · {{item.doses.length}} 剂</view>
+            <view wx:for="{{item.doses}}" wx:for-item="dose" wx:key="label" class="muted">{{dose.label}}{{dose.interval ? ' · ' + dose.interval : ''}}</view>
+          </view>
+        </block>
+      </block>
+      <block wx:else>
+        <view class="fieldTitle">预约日期</view>
+        <picker mode="date" value="{{date}}" data-key="date" bindchange="field">{{date || '选择日期'}} ⌄</picker>
+        <button wx:if="{{date}}" class="textAction" bindtap="clearDate">清除预约日</button>
+      </block>
+    </scroll-view>
+    <view class="managementActions">
+      <button disabled="{{busy}}" bindtap="cancel">取消</button>
+      <button class="primary" loading="{{busy}}" disabled="{{busy || (editor === 'add' && !templateKey)}}" bindtap="save">保存</button>
+    </view>
+  </view>
+</view>

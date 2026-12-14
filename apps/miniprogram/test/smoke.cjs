@@ -992,3 +992,44 @@ test('statistics keep successful charts visible and retry only the failed chart 
   assert.equal(card('sleep').chart.series[0].data[0], 2);
   assert.equal(card('sleep').error, '');
 });
+
+test('vaccination creation retains the chosen time and submits the selected plan’s first pending dose', async (t) => {
+  let definition;
+  const path = require.resolve('../dist/components/record-form/index.js');
+  const originalComponent = global.Component;
+  const originalWx = global.wx;
+  global.Component = (value) => { definition = value; };
+  global.wx = { ...originalWx, navigateTo() {}, showToast() {} };
+  t.after(() => { global.Component = originalComponent; global.wx = originalWx; });
+  delete require.cache[path];
+  require(path);
+
+  const babyId = 'vaccination-sample';
+  selectBaby(babyId);
+  const lib = require('../dist/lib/api.js');
+  t.mock.method(lib, 'babyContext', async () => ({ baby: { id: babyId } }));
+  let plans = [];
+  const writes = [];
+  t.mock.method(lib, 'api', async (url, method, data, scope) => {
+    if (url === '/vaccinations') return plans;
+    writes.push({ url, method, data, scope });
+  });
+  const form = {
+    ...definition.methods,
+    data: { ...structuredClone(definition.data), entry: 'vaccination', recordId: 0, planId: 0, embedded: true },
+    setData(patch) { Object.assign(this.data, patch); },
+    triggerEvent() {},
+  };
+  await form.initialize();
+  form.setData({ date: '2025-01-31', time: '10:02' });
+  form.goAddVaccine();
+  plans = [{ id: 4, name: '四剂疫苗', next: { number: 4, doseId: 19 },
+    doses: [{ id: 16 }, { id: 17 }, { id: 18 }, { id: 19, number: 4, oral: false }] }];
+  await form.loadVaccinations(true);
+  assert.equal(form.data.vaccineDoseLabel, '第 4 针');
+  assert.equal(form.data.date, '2025-01-31');
+  await form.submit();
+  await form.submit();
+  assert.deepEqual(writes, [{ url: '/vaccinations/doses/19', method: 'POST', scope: babyId,
+    data: { administeredAt: new Date('2025-01-31T10:02:00').toISOString() } }]);
+});

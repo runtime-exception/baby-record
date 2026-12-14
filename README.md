@@ -250,6 +250,14 @@ WECHAT_APP_ID=wx你的AppID MINIPROGRAM_API_BASE_URL=https://baby.example.com/ap
 | `BABY_RECORD_COOKIE_SECURE` | 生产环境默认 `true` | HTTPS 部署设为 `true`；直接使用 HTTP 时设为 `false` |
 | `CORS_ORIGIN` | `http://localhost:5173` | 本地前端开发源，允许携带认证 Cookie |
 
+### 疫苗接种提醒
+
+网页和微信小程序在「我的 → 疫苗接种」按宝宝管理计划，在「记录 → 添加记录 → 疫苗接种」按剂次登记。首页显示接种前 7 天、前 3 天、当天和逾期提醒。下一剂使用门诊预约日或计划推算的日期，实际接种时间单独保存。
+
+使用现有部署流程应用 Prisma 迁移。开启微信通知时，在微信公众平台选择符合小程序类目的一次性订阅模板，为接种前 7 天和前 3 天分别配置 `WECHAT_VACCINATION_7D_TEMPLATE_ID` 和 `WECHAT_VACCINATION_3D_TEMPLATE_ID`。按模板字段名称设置对应前缀的 `NAME_KEY`、`DATE_KEY`、`NOTE_KEY`，默认分别为 `thing1`、`date2`、`thing3`。
+
+家长在小程序的疫苗详情分别订阅两个提醒。后台按 `APP_TIME_ZONE` 的上午 9 点开始发送。改期后请为新日期重新订阅。首页提醒随计划更新。
+
 ### 开封物品到期提醒
 
 小程序「我的 → 记录配置 → 开封物品」按宝宝管理清单。按包装标注填写开封时间和保质期限，可使用小时、天或月。一天按 24 小时计算，按月计算时保留家庭时区的开封时刻，目标月份没有对应日期时取该月最后一天。已到期物品会在首页提示，移除物品后停止提醒。

@@ -118,3 +118,6 @@ button.allergyRecord { flex: none; width: 100%; margin: 24rpx 0 0; }
 button.switchAdd, button.switchClose { box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 16rpx 0; border-radius: 999rpx; background: var(--card,#fff); }
 button.switchAdd { color: var(--accent,#007aff); border: 2rpx dashed var(--line,#c9d8ea); font-weight: 600; }
 button.switchClose { color: var(--muted,#66666f); }
+
+.vaccineAlert .row { gap: 22rpx; justify-content: flex-start; margin-top: 10rpx; }
+.vaccineAlert .row button { margin: 0; }

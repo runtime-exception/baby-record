@@ -3,6 +3,7 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createHash } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
+const testVaccinations = require('./vaccination.integration.cjs');
 const testScheduledTasks = require('./scheduled-tasks.integration.cjs');
 
 const connection = process.env.TEST_DATABASE_URL;
@@ -16,6 +17,7 @@ const server = spawn(process.execPath, ['--require', './test/wechat-fixture.cjs'
   env: { ...process.env, NODE_ENV: 'test', APP_PORT: String(port), API_PREFIX: 'api/v1',
     DATABASE_URL: connection, DATABASE_HOST: '127.0.0.1', DATABASE_NAME: 'postgres', DATABASE_USERNAME: 'test',
     DATABASE_PASSWORD: 'test', BABY_RECORD_COOKIE_SECURE: 'false', WECHAT_APP_ID: 'fixture-app', WECHAT_APP_SECRET: 'fixture-secret',
+    WECHAT_VACCINATION_7D_TEMPLATE_ID: 'fixture-vaccination-7', WECHAT_VACCINATION_3D_TEMPLATE_ID: 'fixture-vaccination-3',
     WECHAT_EXPIRY_TEMPLATE_ID: 'fixture-expiry', WECHAT_EXPIRY_NAME_KEY: 'thing3', WECHAT_EXPIRY_TIME_KEY: 'time7', WECHAT_ENV_VERSION: 'trial' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -289,6 +291,7 @@ async function main() {
   await okay('/auth/web/cancel', { body: pendingScene, cookie: pending.cookie });
   await blocked('/auth/web/confirm', { ...momAuth, body: pendingScene });
   await testScheduledTasks({ prisma, okay, blocked, dad, mom, outsider, otherBaby });
+  await testVaccinations({ prisma, send, okay, blocked, dad, mom, outsider, otherBaby });
   await okay('/auth/logout', { ...momAuth, method: 'POST' });
   assert.equal((await send('/babies', momAuth)).response.status, 401);
   console.log('PASS expiry scheduling, duplicate grants, retries, uncertain delivery, migration, three accounts, isolated data, creator attribution, approval/rejection/removal, protected avatar, claim contention, Web login and login replay');

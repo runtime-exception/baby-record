@@ -33,6 +33,14 @@
       </view>
       <view wx:if="{{item.warning}}" class="temperatureWarning">宝宝体温需要关注<view class="caption">请在宝宝平稳状态下进行测量</view></view>
     </view>
+    <view wx:for="{{vaccineAlerts}}" wx:key="id" class="panel vaccineAlert">
+      <view class="linkTitle">💉 {{baby.nickname || baby.name}} · {{item.name}} {{item.doseLabel}}</view>
+      <view class="caption">{{item.date}} · {{item.text}}</view>
+      <view class="row">
+        <button class="textAction" data-id="{{item.id}}" bindtap="openVaccineReminder">查看计划</button>
+        <button class="textAction" data-id="{{item.id}}" bindtap="recordVaccine">记录接种</button>
+      </view>
+    </view>
     <button class="panel homeLink allergy" bindtap="toggleAllergy" hover-class="pressed">
       <text class="linkIcon">🥣</text><view class="linkBody"><view class="linkTitle">宝宝辅食排敏</view><view class="caption">{{allergyHeadline}}</view></view>
       <text class="linkChevron">{{showAllergy ? '⌄' : '›'}}</text>

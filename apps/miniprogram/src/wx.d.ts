@@ -67,7 +67,7 @@ declare const wx: {
   showToast(options: { title: string; icon?: 'none' | 'success' }): void;
   showModal(options: { title: string; content: string; confirmText?: string; success: (res: { confirm: boolean }) => void; fail?: () => void }): void;
   setClipboardData(options: { data: string }): void;
-  navigateTo(options: { url: string }): void;
+  navigateTo(options: { url: string; fail?: () => void }): void;
   navigateBack(options?: { delta?: number; fail?: () => void }): void;
   reLaunch(options: { url: string }): void;
   switchTab(options: { url: string }): void;
@@ -119,6 +119,7 @@ declare function Component<D, P extends Record<string, { type: unknown; value: u
   properties: P;
   data: D;
   lifetimes: { attached(): void } & ThisType<WxComponentInstance<D, P, M>>;
+  pageLifetimes?: { show?(): void } & ThisType<WxComponentInstance<D, P, M>>;
   observers?: Record<string, () => void> & ThisType<WxComponentInstance<D, P, M>>;
   methods: M & ThisType<WxComponentInstance<D, P, M>>;
 }): void;

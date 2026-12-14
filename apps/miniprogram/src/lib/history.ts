@@ -30,17 +30,20 @@ export function registerHistory(isRecordTab: boolean) {
     customDates: false,
     creationRevision: 0,
     creationPending: false,
+    keepingVaccineForm: false,
     addBounds: null as WxRect | null,
     onShow() {
       applyAppearance(this, isRecordTab ? 'tab' : 'detail');
       const now = new Date();
       const today = dateString(now);
       this.setData({ today, ...(!this.customDates && { startDate: dateString(new Date(now.getFullYear(), now.getMonth(), 1)), endDate: today }) });
+      this.keepingVaccineForm = false;
       void this.refresh();
     },
+    manageVaccines(event: WxEvent<{ active: boolean }>) { this.keepingVaccineForm = event.detail.active; },
     onHide() {
       this.active++;
-      this.resetCreation();
+      if (!this.keepingVaccineForm) this.resetCreation();
       this.setData({ records: [], filtered: [], detail: null, filterOpen: false, draftKinds: {} });
     },
     onUnload() { this.active++; this.creationRevision++; },

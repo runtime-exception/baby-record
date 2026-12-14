@@ -1,3 +1,4 @@
+import { VaccinationModule } from './modules/vaccination/vaccination.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import configuration from './config/configuration';
@@ -53,6 +54,7 @@ import { ScheduledTasksModule } from './modules/scheduled-tasks/scheduled-tasks.
     FoodModule,
     SupplementConfigModule,
     ScheduledTasksModule,
+    VaccinationModule,
     ExerciseConfigModule,
     FoodAllergyModule,
     // 聚合层

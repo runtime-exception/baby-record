@@ -32,6 +32,18 @@ const routes: RouteRecordRaw[] = [
         meta: { tab: 'record' },
       },
       {
+        path: 'record/vaccination',
+        name: 'record-vaccination',
+        component: () => import('@/views/record/VaccinationRecordView.vue'),
+        meta: { tab: 'record' },
+      },
+      {
+        path: 'profile/vaccinations',
+        name: 'profile-vaccinations',
+        component: () => import('@/views/VaccinationView.vue'),
+        meta: { tab: 'profile' },
+      },
+      {
         path: 'record/feeding',
         name: 'record-feeding',
         component: () => import('@/views/record/FeedingRecordView.vue'),

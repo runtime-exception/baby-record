@@ -9,6 +9,8 @@ import { WakeWindowService } from './wake-window.service';
 import { FeedingGuideService, FeedingGuideConfig } from './feeding-guide.service';
 import { FoodAllergyObservations, positiveSymptomLabels } from '../food-allergy/allergy-score';
 
+import { VaccinationService } from '../vaccination/vaccination.service';
+
 export interface StatusCard {
   lastTime: string | null;
   minutesSince: number | null;
@@ -28,6 +30,7 @@ export class DashboardService {
     private readonly prisma: PrismaService,
     private readonly wakeWindows: WakeWindowService,
     private readonly feedingGuides: FeedingGuideService,
+    private readonly vaccination: VaccinationService,
   ) {}
 
   async overview(babyId: string) {
@@ -76,6 +79,7 @@ export class DashboardService {
 
     return {
       expiredItemCount,
+      vaccinationReminders: await this.vaccination.reminders(babyId, baby.birthday, now),
       feeding: this.card(lastFeeding?.feedingTime),
       diaper: this.card(lastDiaper?.changeTime),
       // 睡眠间隔起点：已结束取 endTime，进行中（endTime 为 null）回退取 startTime

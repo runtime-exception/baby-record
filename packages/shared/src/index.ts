@@ -324,6 +324,7 @@ export interface StatusCard {
 
 export interface DashboardData {
   expiredItemCount?: number;
+  vaccinationReminders?: VaccinationReminder[];
   feeding: StatusCard;
   diaper: StatusCard;
   sleep: StatusCard;
@@ -537,6 +538,7 @@ export interface DailyRecords {
   temperature: TemperatureVo[];
   foodAllergy: FoodAllergyRecordVo[];
   growth?: GrowthRecordVo[];
+  vaccination?: VaccinationRecord[];
 }
 
 // ============ 记录人本地缓存 ============
@@ -590,4 +592,89 @@ export function componentsForFeeding(record: {
     return ['BREAST_MILK', 'FORMULA', ...(record.foods.length ? ['COMPLEMENTARY_FOOD' as const] : [])];
   }
   return [record.feedingType];
+}
+
+// ============ 疫苗接种 ============
+
+export const VACCINATION_INTERVAL_UNITS = { day: '天', week: '周', month: '个月' } as const;
+export type VaccinationInterval = { amount: number; unit: keyof typeof VACCINATION_INTERVAL_UNITS };
+export type VaccinationInput =
+  | { templateKey: string }
+  | { name: string; doseCount: number; firstDate?: string; intervals?: Partial<VaccinationInterval>[] };
+
+export interface VaccinationRule {
+  label: string;
+  oral: boolean;
+  interval: string;
+}
+
+export interface VaccinationTemplate {
+  key: string;
+  name: string;
+  category: string;
+  source: string;
+  version: string;
+  doses: VaccinationRule[];
+}
+
+export const VACCINATION_REMINDER_TEXT = {
+  upcoming: '请核对接种证与门诊预约',
+  prepare: '备好接种证，按日常习惯安排洗澡，确认出行时间',
+  today: '今天计划接种',
+  overdue: '计划日期已过，可补录或改期',
+} as const;
+
+export const VACCINATION_SUBSCRIPTION_TEXT: Record<string, string> = {
+  NONE: '未订阅', PENDING: '已订阅', RETRYING: '稍后重试', SENDING: '正在发送',
+  SENT: '已发送', FAILED: '发送失败', UNKNOWN: '发送结果待确认', CANCELLED: '已取消', EXPIRED: '提醒时段已过',
+};
+
+export interface VaccinationPlan {
+  id: number;
+  name: string;
+  completed: number;
+  overlap: boolean;
+  paused: boolean;
+  source?: string;
+  version?: string;
+  doses: (VaccinationRule & { id: number; number: number; administeredAt: string | null })[];
+  next: {
+    doseId: number;
+    number: number;
+    date: string | null;
+    appointment: boolean;
+    phase: keyof typeof VACCINATION_REMINDER_TEXT | null;
+    notifications: { daysBefore: 7 | 3; templateId: string | null; status: string; canSubscribe: boolean }[];
+  } | null;
+}
+
+export interface VaccinationRecord {
+  id: number;
+  planId: number;
+  babyId: string;
+  createdTime: string | null;
+  updatedTime: string | null;
+  name: string;
+  number: number;
+  administeredAt: string;
+  oral: boolean;
+  remark?: never;
+  creator: { id: number; name: string; role: UserRole } | null;
+}
+
+export const vaccinationDoseLabel = (number: number, oral: boolean) => `第 ${number} ${oral ? '剂' : '针'}`;
+
+export interface VaccinationReminder {
+  id: number;
+  name: string;
+  date: string;
+  phase: keyof typeof VACCINATION_REMINDER_TEXT;
+  number: number;
+  oral: boolean;
+}
+
+export function vaccinationReminders(plans: VaccinationReminder[]) {
+  return plans.map((plan) => ({
+    ...plan, doseLabel: vaccinationDoseLabel(plan.number, plan.oral), text: VACCINATION_REMINDER_TEXT[plan.phase],
+  }));
 }

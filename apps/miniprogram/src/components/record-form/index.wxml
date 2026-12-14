@@ -40,6 +40,18 @@
   <button wx:if="{{error}}" class="error" bindtap="retry">{{error}} · 点击重试</button>
   <view class="empty" wx:elif="{{!ready}}">正在加载表单…</view>
   <block wx:if="{{ready}}">
+    <view wx:if="{{kind === 'vaccination'}}" class="panel formPanel">
+      <view class="formLabel">{{recordId ? '疫苗' : '选择疫苗'}}</view>
+      <view wx:if="{{recordId}}">{{vaccinations[0].name}}</view>
+      <picker wx:elif="{{vaccinations.length}}" range="{{vaccinations}}" range-key="name" value="{{vaccineIndex < 0 ? 0 : vaccineIndex}}" disabled="{{busy}}" bindchange="chooseVaccine">
+        {{vaccineIndex < 0 ? '请选择疫苗' : vaccinations[vaccineIndex].name}} ⌄
+      </picker>
+      <view wx:else>
+        <view class="muted">没有待接种的疫苗</view>
+        <button class="textAction" bindtap="goAddVaccine">去添加疫苗</button>
+      </view>
+      <view wx:if="{{vaccineDose}}" class="formLabel">本次记录 {{vaccineDoseLabel}}，共 {{vaccinations[vaccineIndex].doses.length}} 剂</view>
+    </view>
     <view class="panel formPanel" wx:if="{{kind === 'feeding' || kind === 'diaper' || kind === 'sleep'}}">
       <view class="formLabel">{{kind === 'sleep' ? '睡眠类型' : '类型'}}</view>
       <view wx:if="{{kind === 'feeding'}}" class="optionGrid">
@@ -157,10 +169,10 @@
         <view wx:if="{{urgent}}" class="error">观察到需要及时就医的症状</view>
         <view class="section">最终结论</view><view class="segment"><button wx:for="{{conclusionLabels}}" wx:key="value" class="{{finalConclusion === item.value ? 'current' : ''}}" data-key="finalConclusion" data-value="{{item.value}}" bindtap="pickValue">{{item.label}}</button></view>
       </view>
-      <view class="panel formPanel" wx:if="{{kind !== 'temperature' || recordId}}">
+      <view class="panel formPanel" wx:if="{{kind !== 'vaccination' && (kind !== 'temperature' || recordId)}}">
         <view class="formLabel">备注</view><textarea data-key="remark" value="{{remark}}" placeholder="选填" bindinput="field" />
       </view>
-      <button class="saveRecord" loading="{{busy && !saved}}" disabled="{{busy || (kind === 'growth' && !height && !weight && !headCircumference) || (kind === 'foodAllergy' && !foods.length)}}" bindtap="submit">{{kind === 'temperature' ? '保存体温记录' : '保存记录'}}</button>
+      <button class="saveRecord" loading="{{busy && !saved}}" disabled="{{busy || (kind === 'vaccination' && !vaccineDose) || (kind === 'growth' && !height && !weight && !headCircumference) || (kind === 'foodAllergy' && !foods.length)}}" bindtap="submit">{{kind === 'temperature' ? '保存体温记录' : '保存记录'}}</button>
     </block>
   </block>
   <button wx:if="{{embedded}}" class="cancelRecord" disabled="{{busy}}" bindtap="cancel">取消</button>
