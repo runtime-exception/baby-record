@@ -206,3 +206,90 @@ test('vaccination appointments and pending records stay on the chosen dose', asy
   await second.getByText('记录接种').click();
   await expect(page.getByText('本次记录 第 2 针，共 2 剂')).toBeVisible();
 });
+
+test('vaccination edits use a sheet and an unbooked dose can be recorded directly', async ({ page }) => {
+  await mockSession(page);
+  const doses = [1, 2].map(number => ({ id: number, number, oral: false, label: '', interval: '',
+    administeredAt: number === 1 ? '2025-02-01T02:15:00Z' : null, appointment: null, notifications: [] }));
+  const writes: string[] = [];
+  await page.route('**/api/v1/vaccinations', route => route.fulfill(response([{
+    id: 8, name: '双剂疫苗', completed: doses[0].administeredAt ? 1 : 0, doses,
+    next: { doseId: doses[0].administeredAt ? 2 : 1, number: doses[0].administeredAt ? 2 : 1 },
+  }])));
+  await page.route('**/api/v1/vaccinations/doses/1', route => {
+    const method = route.request().method();
+    writes.push(method);
+    doses[0].administeredAt = method === 'DELETE' ? null : route.request().postDataJSON().administeredAt;
+    return route.fulfill(response({ id: 1 }));
+  });
+  await page.goto('/profile/vaccinations?id=8');
+  await expect(page.getByRole('article').first()).not.toContainText('撤销');
+  const edit = page.getByRole('button', { name: '修改', exact: true });
+  await edit.click();
+  await page.getByLabel('接种时间', { exact: true }).fill('13:45');
+  await page.getByText('保存修改').click();
+  await expect(page.getByRole('article').first()).toContainText('13:45');
+  await edit.click();
+  await page.getByText('撤销接种记录', { exact: true }).click();
+  await page.getByText('取消', { exact: true }).click();
+  expect(writes).toEqual(['PATCH']);
+  await page.getByText('撤销接种记录', { exact: true }).click();
+  await page.getByText('确认撤销').click();
+  await expect(page.getByRole('article').first()).toContainText('未预约');
+  expect(writes).toEqual(['PATCH', 'DELETE']);
+  await page.getByRole('article').nth(1).getByText('记录接种').click();
+  await expect(page.getByText('本次记录 第 2 针，共 2 剂')).toBeVisible();
+});
+
+test('vaccination cards prioritize today and reopen the exact overdue appointment', async ({ page }) => {
+  await mockSession(page);
+  const alerts = [0, -1].map((daysLeft, index) => ({
+    id: 8, doseId: index + 21, number: index + 1, name: '测试疫苗', daysLeft,
+    phase: index ? 'overdue' : 'today', date: index ? '2026-12-15' : '2026-12-16',
+  }));
+  await page.route('**/api/v1/dashboard?*', route => route.fulfill(response({
+    feeding: {}, diaper: {}, sleep: {}, vaccinationReminders: alerts,
+  })));
+  await page.route('**/api/v1/sleeps/ongoing*', route => route.fulfill(response(null)));
+  await page.route('**/api/v1/vaccinations', route => route.fulfill(response([{
+    id: 8, name: '测试疫苗', completed: 0, next: { doseId: 21, number: 1 },
+    doses: alerts.map(item => ({ id: item.doseId, number: item.number, appointment: item.date, expired: item.daysLeft < 0 })),
+  }])));
+  await page.goto('/');
+  const cards = page.getByRole('article', { name: '疫苗接种提醒' });
+  await expect(cards.first()).toContainText('今日接种');
+  await expect(cards.first().getByText('记录接种')).toHaveAttribute('href', /pending=21/);
+  await expect(cards.last()).toContainText('预约已过期');
+  const content = await page.locator('body').innerText();
+  expect(content.indexOf('今日接种')).toBeLessThan(content.indexOf('距离上次喂养'));
+  expect(content.indexOf('预约已过期')).toBeGreaterThan(content.indexOf('宝宝最新体温'));
+  await cards.last().getByText('重新预约').click();
+  await expect(page.getByRole('dialog')).toContainText('第 2 针预约');
+  await expect(page.locator('input[type=date]')).toHaveValue('2026-12-15');
+});
+
+test('vaccination card resolves tomorrow on an older dashboard and opens its own details', async ({ page }) => {
+  await mockSession(page);
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const date = [tomorrow.getFullYear(), tomorrow.getMonth() + 1, tomorrow.getDate()].map(value => String(value).padStart(2, '0')).join('-');
+  await page.route('**/api/v1/dashboard?*', route => route.fulfill(response({
+    feeding: {}, diaper: {}, sleep: {}, vaccinationReminders: [
+      { id: 9, name: '麻腮风疫苗', number: 1, date, phase: 'prepare' },
+    ],
+  })));
+  await page.route('**/api/v1/sleeps/ongoing*', route => route.fulfill(response(null)));
+  await page.route('**/api/v1/vaccinations', route => route.fulfill(response([{
+    id: 9, name: '麻腮风疫苗', completed: 0, next: { doseId: 21, number: 1, date, appointment: true },
+    doses: [{ id: 21, number: 1, administeredAt: null }],
+  }])));
+  await page.goto('/');
+  const card = page.getByRole('article', { name: '疫苗接种提醒' });
+  await expect(card).toContainText('明天接种');
+  await expect(card).toContainText('已预约');
+  await expect(card.getByRole('link')).toHaveCount(1);
+  const content = await page.locator('body').innerText();
+  expect(content.indexOf('明天接种')).toBeLessThan(content.indexOf('距离上次喂养'));
+  await card.locator('header').getByText('详情 ›').click();
+  await expect(page).toHaveURL(/profile\/vaccinations\?id=9$/);
+});

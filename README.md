@@ -256,7 +256,9 @@ WECHAT_APP_ID=wx你的AppID MINIPROGRAM_API_BASE_URL=https://baby.example.com/ap
 
 上线前应用 Prisma 迁移 `20261216000000_vaccination_preferences`。微信提醒偏好按账号和疫苗计划保存。主开关暂停时保留子项和未使用的授权。接种前 7 天、前 3 天按 `APP_TIME_ZONE` 的 09:00 发送，当日默认 08:00，可调整。只在目标分钟发送，不补发。改期会取消旧任务，未使用的同针次、同类型授权随新日期重新排期。已发送或结果未知的消息不会重复发送。
 
-为三个时点分别配置 `WECHAT_VACCINATION_7D_TEMPLATE_ID`、`WECHAT_VACCINATION_3D_TEMPLATE_ID`、`WECHAT_VACCINATION_0D_TEMPLATE_ID`。按所选微信模板配置相应前缀的 `NAME_KEY`（默认 thing1）、`DATE_KEY`（默认 date2，预约日期）、`NOTE_KEY`（默认 thing3）。可选的 `DOSE_KEY` 为独立针次字段，留空时将针次附在疫苗名称后。请使用符合数据类型的模板字段。消息跳转到对应宝宝的疫苗详情。
+疫苗提醒默认共用微信「日程提醒」模板 571（`WECHAT_VACCINATION_SCHEDULE_TEMPLATE_ID`，设为空可关闭共用模板）。`date4` 为预约日期，`thing5` 为疫苗名称和针次，`time6` 为该次提醒的发送时刻，`thing2` 说明提醒类型和时间含义。预约只保存日期，门诊到诊时间请以实际预约为准。共用模板时，三个时点需分别授权。
+
+如需覆盖共用模板，可为三个时点分别配置 `WECHAT_VACCINATION_7D_TEMPLATE_ID`、`WECHAT_VACCINATION_3D_TEMPLATE_ID`、`WECHAT_VACCINATION_0D_TEMPLATE_ID`。按所选微信模板配置相应前缀的 `NAME_KEY`（默认 thing1）、`DATE_KEY`（默认 date2，预约日期）、`NOTE_KEY`（默认 thing3）。可选的 `DOSE_KEY` 为独立针次字段，留空时将针次附在疫苗名称后。请使用符合数据类型的模板字段。消息跳转到对应宝宝的疫苗详情。
 
 在小程序的提醒设置中授权。每次只为每个模板对应的一条提醒申请一次性授权，后续针次可继续点击「授权提醒」。网页可改偏好，无法申请微信授权。开关、授权记录与微信最终投递结果分别判断。
 

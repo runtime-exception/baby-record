@@ -1,4 +1,4 @@
-import { vaccinationReminders } from '@baby-record/shared';
+import { resolveVaccinationReminders, vaccinationReminders, type VaccinationPlan } from '@baby-record/shared';
 import { applyAppearance } from '../../lib/appearance';
 import { GENDER_LABELS, type DashboardData, type MemberBaby, getTempStatus } from '@baby-record/shared';
 import { api, avatarSource, babyContext, explain, selectBaby } from '../../lib/api';
@@ -116,7 +116,7 @@ function dashboardCards(summary: DashboardData) {
 
 Page({
   data: {
-    vaccineAlerts: [] as ReturnType<typeof vaccinationReminders>,
+    vaccineAlerts: vaccinationReminders([]),
     baby: null as MemberBaby | null, avatar: '', quick: homeShortcuts, error: '', loading: true,
     cards: [] as ReturnType<typeof dashboardCards>, summary: null as DashboardData | null,
     growth: '', introPadding: DEFAULT_INTRO_PADDING, allergyHeadline: '', showAllergy: false,
@@ -135,7 +135,7 @@ Page({
     this.active++;
     this.switcherRevision++;
     this.setData({
-      baby: null, avatar: '', summary: null, cards: [], vaccineAlerts: [], showAllergy: false,
+      baby: null, avatar: '', summary: null, cards: [], vaccineAlerts: vaccinationReminders([]), showAllergy: false,
       list: [], switcherOpen: false, switcherExpanded: false, switchCards: [],
     });
   },
@@ -156,11 +156,14 @@ Page({
         avatarSource(baby.avatar),
       ]);
       if (request !== this.active) return;
+      const reminders = await resolveVaccinationReminders(summary.vaccinationReminders ?? [],
+        () => api<VaccinationPlan[]>('/vaccinations', 'GET', undefined, baby.id));
+      if (request !== this.active) return;
       const { allergic, possible } = summary.foodAllergySummary;
       const metrics = metricTexts(baby, summary.latestGrowth);
       this.setData({
         baby, list: context.list, avatar, summary, cards: dashboardCards(summary),
-        vaccineAlerts: vaccinationReminders(summary.vaccinationReminders ?? []),
+        vaccineAlerts: vaccinationReminders(reminders),
         growth: [metrics.heightText, metrics.weightText].join(' · '),
         allergyHeadline: allergic.length ? '已发现 ' + allergic.length + ' 种过敏辅食'
           : '暂未发现过敏辅食' + (possible.length ? ' · ' + possible.length + ' 种待观察' : ''),
@@ -169,17 +172,19 @@ Page({
       if (request === this.active) {
         this.switcherRevision++;
         this.setData({
-          baby: null, list: [], summary: null, vaccineAlerts: [], switcherOpen: false, switcherExpanded: false, switchCards: [],
+          baby: null, list: [], summary: null, vaccineAlerts: vaccinationReminders([]), switcherOpen: false, switcherExpanded: false, switchCards: [],
           error: explain(error),
         });
       }
     } finally { if (request === this.active) this.setData({ loading: false }); }
   },
   openVaccineReminder(event: WxEvent) {
-    wx.navigateTo({ url: '/pages/vaccinations/index?id=' + Number(event.currentTarget.dataset.id) });
+    const { id, appointment } = event.currentTarget.dataset;
+    wx.navigateTo({ url: '/pages/vaccinations/index?id=' + Number(id) + (appointment ? '&appointment=' + Number(appointment) : '') });
   },
   recordVaccine(event: WxEvent) {
-    wx.navigateTo({ url: '/pages/record/index?kind=vaccination&plan=' + Number(event.currentTarget.dataset.id) });
+    const { id, dose } = event.currentTarget.dataset;
+    wx.navigateTo({ url: '/pages/record/index?kind=vaccination&plan=' + Number(id) + '&pending=' + Number(dose) });
   },
   openExpiry() { wx.navigateTo({ url: '/pages/opened-items/index' }); },
   async openSwitcher() {
@@ -241,7 +246,7 @@ Page({
     this.dismissSwitcher(() => {
       if (id === String(this.data.baby?.id ?? '')) return;
       selectBaby(id);
-      this.setData({ baby: null, avatar: '', summary: null, cards: [], vaccineAlerts: [], showAllergy: false });
+      this.setData({ baby: null, avatar: '', summary: null, cards: [], vaccineAlerts: vaccinationReminders([]), showAllergy: false });
       void this.refresh();
     });
   },

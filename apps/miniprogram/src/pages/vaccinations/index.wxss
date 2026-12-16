@@ -6,7 +6,7 @@
 .theme-dark .progress.started { color: #ffd65a; }
 .theme-dark .progress.complete { color: #5dd6a3; }
 .templateChoice { display: flex; flex-direction: column; gap: 10rpx; }
-.vaccinePanel { border-radius: 32rpx; box-shadow: none; --positive: #139960; --warning: #ba6400; }
+.vaccinePanel { padding: 32rpx; border-radius: 32rpx; box-shadow: none; --positive: #139960; --warning: #ba6400; }
 .theme-dark .vaccinePanel { --positive: #52d8a0; --warning: #ffb14b; }
 .blockTitle, .doseTitle, .master { font-weight: 650; }
 .blockTitle { font-size: calc(var(--font, 30rpx) + 2rpx); }
@@ -24,22 +24,32 @@
 .grant { margin-bottom: 6rpx; font-size: 24rpx; }
 .reminderBox { margin-top: 16rpx; padding: 20rpx 24rpx; background: var(--input); border-radius: 18rpx; overflow-wrap: anywhere; }
 .reminderTime { font-variant-numeric: tabular-nums; margin: 8rpx 0; }
-.vaccineDose { padding-top: 30rpx; }
-.vaccineDose + .vaccineDose { margin-top: 24rpx; border-top: 1rpx solid var(--line); }
+.vaccineDose { padding-top: 32rpx; }
+.doseTitle { font-size: 32rpx; font-weight: 700; }
+.vaccineDose + .vaccineDose { margin-top: 32rpx; border-top: 1rpx solid var(--line); }
 .doseTitle, .doseActions { display: flex; align-items: center; gap: 16rpx; }
 .doseState { font-size: 26rpx; }
 .marker { width: 25rpx; height: 25rpx; border: 3rpx solid currentColor; color: var(--muted); border-radius: 50%; position: relative; }
 .marker.checked::after { content: ''; position: absolute; left: 8rpx; top: 3rpx; width: 7rpx; height: 13rpx; border: solid currentColor; border-width: 0 3rpx 3rpx 0; transform: rotate(45deg); }
 .marker.booked::after, .marker.late::after { content: ''; position: absolute; top: 4rpx; left: 11rpx; width: 5rpx; height: 8rpx; border-left: 2rpx solid; border-bottom: 2rpx solid; }
-.booked { color: var(--warning); }
-.late { color: #e64968; }
-.doseBody { margin: 14rpx 0 10rpx 47rpx; line-height: 1.85; font-size: 27rpx; }
-.doseActions { justify-content: flex-end; gap: 30rpx; flex-wrap: wrap; }
-.doseActions button.primary { padding: 14rpx 22rpx; border-radius: 16rpx; background: var(--accent); }
-.undo { text-align: left; }
-.vaccinePanel .row { justify-content: space-between; flex-wrap: wrap; }
-.vaccinationSubscription button { margin-left: auto; }
-.undo { color: #e64968; }
+.booked { color: #1677ff; }
+.late { color: var(--warning); }
+.doseBody { display: flex; flex-direction: column; gap: 16rpx; margin: 16rpx 0 0 47rpx; line-height: 1.4; font-size: 28rpx; }
+.actualRow { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; }
+.actualRow > view { min-width: 0; }
+.doseActions { margin-top: 16rpx; justify-content: flex-end; gap: 32rpx; }
+.vaccineDose button, .editSheet button { width: auto; min-width: 0; flex: none; margin: 0; white-space: nowrap; font-size: 28rpx; }
+.actualRow button { padding: 12rpx 0; margin: -12rpx 0; }
+.doseActions button.primary { padding: 14rpx 22rpx; border-radius: 16rpx; background: #1677ff; color: #fff; }
+.editSheet { overflow-y: auto; padding: 20rpx 40rpx calc(40rpx + env(safe-area-inset-bottom)); }
+.handle { background: var(--line); border-radius: 8rpx; width: 72rpx; height: 8rpx; margin: 0 auto 20rpx; }
+.editSheet .closeEdit { font-size: 44rpx; color: var(--muted); padding: 0 0 0 24rpx; }
+.editName { margin: 32rpx 0 12rpx; font-weight: 650; overflow-wrap: anywhere; }
+.editFields { margin: 32rpx 0; background: var(--input); padding: 0 24rpx; border-radius: 22rpx; }
+.editFields picker { padding: 30rpx 0; background: transparent; border-radius: 0; }
+.editFields picker + picker { border-top: 1rpx solid var(--line); }
+.editSheet .saveEdit { width: 100%; padding: 24rpx; font-size: 32rpx; background: #1677ff; }
+.editSheet .undo { align-self: center; margin: 30rpx auto 0; color: #ee3946; }
 .vaccineEditor { height: 65vh; }
 .templateChoice { margin-top: 14rpx; padding: 20rpx; border-radius: 20rpx; background: var(--input); }
 .chosenTemplate { outline: 3rpx solid var(--accent); outline-offset: -3rpx; }

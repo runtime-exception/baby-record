@@ -65,7 +65,7 @@ declare const wx: {
   setStorageSync(key: string, value: unknown): void;
   removeStorageSync(key: string): void;
   showToast(options: { title: string; icon?: 'none' | 'success' }): void;
-  showModal(options: { title: string; content: string; confirmText?: string; success: (res: { confirm: boolean }) => void; fail?: () => void }): void;
+  showModal(options: { title: string; content: string; confirmText?: string; confirmColor?: string; success: (res: { confirm: boolean }) => void; fail?: () => void }): void;
   setClipboardData(options: { data: string }): void;
   navigateTo(options: { url: string; fail?: () => void }): void;
   navigateBack(options?: { delta?: number; fail?: () => void }): void;

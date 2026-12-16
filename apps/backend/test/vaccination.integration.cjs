@@ -39,7 +39,10 @@ module.exports = async function testVaccinations({ prisma, send, okay, blocked, 
   assert.equal(initial.next.date, '2025-01-31');
   const [one, two, three, four] = initial.doses.map((dose) => route + '/doses/' + dose.id);
   await blocked(one, { ...outsiderScope, body: { administeredAt: '2025-01-31T01:00:00Z' } });
-  await blocked(two, { ...momScope, body: { administeredAt: '2025-01-31T01:00:00Z' } });
+  await okay(two, { ...momScope, body: { administeredAt: '2025-01-31T01:00:00Z' } });
+  assert.equal((await getPlan()).next.doseId, initial.doses[0].id);
+  await blocked(one, { ...momScope, body: { administeredAt: '2025-02-01T01:00:00Z' } });
+  await okay(two, { ...momScope, method: 'DELETE' });
   assert.equal(initial.settings.time, '08:00');
   assert.equal(initial.settings.enabled, false);
   await okay(three + '/appointment', { ...momScope, method: 'PATCH', body: { date: '2025-03-06' } });
@@ -73,7 +76,7 @@ module.exports = async function testVaccinations({ prisma, send, okay, blocked, 
   assert.equal(day.vaccination[0].creator.name, '妈妈');
   assert.equal(day.vaccination[0].number, 3);
   const dashboard = await okay('/dashboard?babyId=' + baby.id, webScope);
-  assert.equal(dashboard.vaccinationReminders.find((item) => item.id === created.id).phase, 'overdue');
+  assert.equal(dashboard.vaccinationReminders.find((item) => item.id === created.id).phase, 'unbooked');
 
   const targetDate = addDate(localDay(new Date()), { unit: 'day', amount: 12 });
   const laterDate = addDate(targetDate, { unit: 'day', amount: 2 });

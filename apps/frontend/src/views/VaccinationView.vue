@@ -6,7 +6,8 @@ import BottomAddBar from '@/components/BottomAddBar.vue';
 import ManagementEditor from '@/components/ManagementEditor.vue';
 import AppPullToRefresh from '@/design-system/AppPullToRefresh.vue';
 import { useAppFeedback } from '@/design-system/feedback';
-import { useAppDialog } from '@/design-system/dialog';
+import AppSheet from '@/design-system/AppSheet.vue';
+import { Dialog, DialogPanel } from '@headlessui/vue';
 import { vaccinationApi } from '@/api/vaccinations';
 import { useBabyStore } from '@/stores/baby';
 import { fmtDate, fmtTime } from '@/utils/format';
@@ -19,7 +20,11 @@ const router = useRouter();
 const route = useRoute();
 const baby = useBabyStore();
 const feedback = useAppFeedback();
-const dialog = useAppDialog();
+const editId = ref(0);
+const editDay = ref('');
+const editTime = ref('');
+const confirming = ref(false);
+const record = computed(() => selected.value?.doses.find((item) => item.id === editId.value && item.administeredAt));
 const plans = ref<VaccinationPlan[]>([]);
 const templates = ref<VaccinationTemplate[]>([]);
 const query = ref('');
@@ -96,6 +101,17 @@ async function openAdd() {
 
 watch(() => route.query.add, (add) => { if (add === '1') void openAdd(); }, { immediate: true });
 
+watch([selected, () => route.query.appointment], ([plan, requested]) => {
+  if (!plan || !requested) return;
+  const dose = plan.doses.find((item) => item.id === Number(requested));
+  if (dose && !dose.administeredAt) {
+    appointmentId.value = dose.id;
+    date.value = dose.appointment || '';
+    editing.value = 'appointment';
+  }
+  void router.replace({ query: { id: plan.id } });
+}, { immediate: true });
+
 function closeEditor() {
   if (busy.value) return;
   editing.value = null;
@@ -143,15 +159,33 @@ async function pause(plan: VaccinationPlan) {
   finally { busy.value = false; }
 }
 
-async function undo(plan: VaccinationPlan) {
-  const id = plan.doses.filter((dose) => dose.administeredAt).pop()?.id;
-  const scope = baby.currentBaby?.id;
-  if (busy.value || !id || !await dialog.confirm({ title: '撤销接种记录', content: '撤销最近一剂后，进度和下一剂提醒将重新计算。' })
-    || scope !== baby.currentBaby?.id || busy.value) return;
+function editRecord(id: number, actual: string) {
+  editId.value = id;
+  editDay.value = fmtDate(actual);
+  editTime.value = fmtTime(actual);
+  confirming.value = false;
+}
+
+async function updateRecord(remove = false) {
+  const dose = record.value;
+  if (busy.value || !dose?.administeredAt || (remove && (!confirming.value || selected.value?.lastRecorded !== dose.id))) return;
+  const actual = new Date(editDay.value + 'T' + editTime.value + ':00');
+  if (!remove) {
+    if (!Number.isFinite(+actual) || +actual > Date.now()) return feedback.warning('请填写不晚于当前时间的接种日期和时间');
+    if (editDay.value === fmtDate(dose.administeredAt) && editTime.value === fmtTime(dose.administeredAt)) {
+      editId.value = 0;
+      return;
+    }
+  }
   busy.value = true;
-  try { await vaccinationApi.remove(id); await load(); }
-  catch { /* 请求层提示。 */ }
-  finally { busy.value = false; }
+  try {
+    if (remove) await vaccinationApi.remove(dose.id);
+    else await vaccinationApi.record(dose.id, actual.toISOString(), true);
+    editId.value = 0;
+    feedback.success(remove ? '已撤销接种记录' : '接种时间已更新');
+    await load();
+  } catch { /* 保留编辑内容供重试 */ }
+  finally { confirming.value = false; busy.value = false; }
 }
 </script>
 
@@ -208,33 +242,30 @@ async function undo(plan: VaccinationPlan) {
             <p v-if="selected.overlap && selected.remaining" class="mt-2 text-ios-secondary">疫苗成分有重叠，请按门诊安排预约。</p>
             <div class="divide-y divide-ios-separator/60">
               <article v-for="dose in selected.doses" :key="dose.id" class="py-4">
-                <div class="flex items-center justify-between" :class="dose.administeredAt ? 'text-emerald-600 dark:text-emerald-400' : dose.expired ? 'text-ios-pink' : dose.appointment ? 'text-amber-600 dark:text-amber-400' : 'text-ios-secondary'">
+                <div class="flex items-center justify-between" :class="dose.administeredAt ? 'text-emerald-600 dark:text-emerald-400' : dose.expired ? 'text-orange-600 dark:text-orange-400' : dose.appointment ? 'text-ios-blue' : 'text-ios-secondary'">
                   <div class="flex items-center gap-2">
                     <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><path v-if="dose.administeredAt" d="m6 10 3 3 5-6"/><path v-else-if="dose.appointment" d="M10 5v5l3 2"/></svg>
-                    <h3 class="font-semibold text-ios-label">{{ dose.title }}</h3>
+                    <h3 class="text-base font-bold text-ios-label">{{ dose.title }}</h3>
                   </div>
-                  <span class="text-xs">{{ dose.state }}</span>
+                  <span class="text-[13px]">{{ dose.state }}</span>
                 </div>
-                <div class="my-2 ml-6 space-y-1.5 text-ios-secondary">
+                <div class="mt-2 ml-6 space-y-2 text-[13px] text-ios-secondary">
                   <p v-if="dose.label">推荐接种年龄　{{ dose.label }}</p>
                   <p v-if="dose.interval">{{ dose.interval }}</p>
-                  <p v-if="dose.administeredAt" class="text-ios-label">接种时间　{{ fmtDate(dose.administeredAt) }} {{ fmtTime(dose.administeredAt) }}</p>
+                  <div v-if="dose.administeredAt" class="flex items-center justify-between gap-2 text-sm">
+                    <span>接种时间　<span class="text-ios-label">{{ fmtDate(dose.administeredAt) }} {{ fmtTime(dose.administeredAt) }}</span></span>
+                    <button class="shrink-0 text-ios-blue" :disabled="busy" @click="editRecord(dose.id, dose.administeredAt)">修改</button>
+                  </div>
                   <p v-else-if="dose.appointment" class="text-ios-label">{{ dose.expired ? '原预约日期' : '预约日期' }}　{{ dose.appointment }}{{ dose.expired ? ' · 未接种' : '' }}</p>
                   <p v-else-if="dose.estimate">预计日期　{{ dose.estimate }}</p>
                 </div>
-                <div v-if="dose.dueToday" class="mb-3 space-y-2 rounded-xl bg-ios-fill p-3">
+                <div v-if="dose.dueToday" class="my-3 space-y-2 rounded-xl bg-ios-fill p-3">
                   <h4 class="font-semibold">出门前请检查随身物品</h4>
                   <label v-for="item in VACCINATION_CHECKLIST" :key="item" class="flex items-center gap-2 text-xs"><input type="checkbox" />{{ item }}</label>
                 </div>
-                <div class="flex flex-wrap items-center justify-end gap-4 text-ios-blue">
-                  <template v-if="dose.administeredAt">
-                    <button v-if="selected.lastRecorded === dose.id" class="text-ios-pink" :disabled="busy" @click="undo(selected)">撤销记录</button>
-                    <RouterLink :to="{ name: 'record-vaccination', query: { dose: dose.id, from: selected.id } }">修改记录</RouterLink>
-                  </template>
-                  <template v-else>
-                    <button :disabled="busy" @click="appointmentId = dose.id; date = dose.appointment || ''; editing = 'appointment'">{{ dose.action }}</button>
-                    <RouterLink v-if="dose.appointment" class="rounded-lg bg-ios-blue px-3 py-2 text-white" :to="{ name: 'record-vaccination', query: { plan: selected.id, pending: dose.id, from: selected.id } }">记录接种</RouterLink>
-                  </template>
+                <div v-if="!dose.administeredAt" class="mt-2 flex items-center justify-end gap-4 text-ios-blue">
+                  <button :class="!dose.appointment || dose.expired ? 'order-last rounded-lg bg-ios-blue px-3 py-2 text-white' : ''" :disabled="busy" @click="appointmentId = dose.id; date = dose.appointment || ''; editing = 'appointment'">{{ dose.action }}</button>
+                  <RouterLink :class="dose.appointment && !dose.expired ? 'rounded-lg bg-ios-blue px-3 py-2 text-white' : ''" :to="{ name: 'record-vaccination', query: { plan: selected.id, pending: dose.id, from: selected.id } }">记录接种</RouterLink>
                 </div>
               </article>
             </div>
@@ -259,6 +290,31 @@ async function undo(plan: VaccinationPlan) {
         </template>
       </main>
       <BottomAddBar v-if="!selected" label="添加疫苗" :disabled="busy || loading" @add="openAdd" />
+      <AppSheet :open="!!record" title="修改接种记录" :dismissible="!busy" @close="editId = 0">
+        <div v-if="record && selected" class="px-5 pb-3">
+          <h4 class="mt-3 font-semibold">{{ selected.name }} · {{ record.title }}</h4>
+          <p class="mt-1 text-sm text-ios-secondary">修改实际接种日期及时间</p>
+          <div class="my-4 divide-y divide-ios-separator rounded-xl bg-ios-fill px-3">
+            <label class="flex items-center justify-between py-3">接种日期<input v-model="editDay" type="date" :max="fmtDate(new Date())" :disabled="busy" /></label>
+            <label class="flex items-center justify-between py-3">接种时间<input v-model="editTime" type="time" :disabled="busy" /></label>
+          </div>
+          <button class="w-full rounded-xl bg-ios-blue py-3 font-semibold text-white" :disabled="busy" @click="updateRecord()">保存修改</button>
+          <div v-if="selected.lastRecorded === record.id" class="mt-5 text-center text-sm">
+            <button class="py-1 text-red-500" :disabled="busy" @click="confirming = true">撤销接种记录</button>
+            <p class="text-ios-secondary">仅在接种记录填写错误时使用</p>
+          </div>
+          <Dialog :open="confirming" class="fixed inset-0 z-[100] grid place-items-center bg-black/40" @close="!busy && (confirming = false)">
+            <DialogPanel class="w-80 max-w-[90vw] rounded-2xl bg-ios-card p-4">
+              <h3 class="text-center text-lg font-semibold">撤销接种记录？</h3>
+              <p class="my-4 text-sm text-ios-secondary">撤销后，{{ selected.name }} {{ record.title }} 将恢复为未接种状态，接种进度及后续提醒将重新计算。</p>
+              <div class="grid grid-cols-2 divide-x divide-ios-separator border-t border-ios-separator pt-3">
+                <button class="text-ios-blue" :disabled="busy" @click="confirming = false">取消</button>
+                <button class="font-semibold text-red-500" :disabled="busy" @click="updateRecord(true)">确认撤销</button>
+              </div>
+            </DialogPanel>
+          </Dialog>
+        </div>
+      </AppSheet>
       <ManagementEditor :open="!!editing" :title="editing === 'add' ? '添加疫苗' : (appointment?.title ?? '') + '预约'" :busy="busy" :save-disabled="editing === 'add' && !templateKey" @cancel="closeEditor" @save="save">
         <template v-if="editing === 'add'">
           <div class="flex gap-3">

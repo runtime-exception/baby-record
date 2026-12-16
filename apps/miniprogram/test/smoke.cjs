@@ -1084,3 +1084,86 @@ test('vaccination settings separate grants from switches and bind appointments t
   plan.completed = 3;
   assert.equal(vaccinationDetail(plan).upcoming, null);
 });
+
+test('vaccination edits stay in the sheet and undo requires explicit confirmation', async (t) => {
+  const page = loadPage('vaccinations');
+  const babyId = '1234567890abcdef';
+  selectBaby(babyId);
+  const original = global.wx;
+  t.after(() => { global.wx = original; });
+  let allow = false;
+  global.wx = { ...original, showToast() {}, showModal(options) {
+    assert.match(options.content, /测试疫苗 第 1 针/);
+    assert.equal(options.confirmText, '确认撤销');
+    options.success({ confirm: allow });
+  } };
+  const dose = { id: 16, title: '第 1 针', administeredAt: new Date('2025-02-03T10:20:00').toISOString() };
+  page.setData({ babyId, selected: { name: '测试疫苗', doses: [dose], lastRecorded: dose.id } });
+  const writes = [];
+  t.mock.method(require('../dist/lib/api.js'), 'api', async (...args) => writes.push(args));
+  t.mock.method(page, 'refresh', async () => {});
+  const tap = { currentTarget: { dataset: { id: dose.id } } };
+  page.editRecord(tap);
+  assert.equal(page.data.editor, 'edit');
+  assert.equal(page.data.date, '2025-02-03');
+  assert.equal(page.data.editTime, '10:20');
+  await page.undo();
+  assert.equal(writes.length, 0);
+  assert.equal(page.data.editor, 'edit');
+  page.setData({ editTime: '12:34' });
+  await page.save();
+  assert.deepEqual(writes.shift(), ['/vaccinations/doses/16', 'PATCH',
+    { administeredAt: new Date('2025-02-03T12:34:00').toISOString() }, babyId]);
+  page.editRecord(tap);
+  allow = true;
+  await page.undo();
+  assert.deepEqual(writes.shift(), ['/vaccinations/doses/16', 'DELETE', undefined, babyId]);
+  assert.equal(page.data.editor, '');
+});
+
+test('home vaccination cards place only appointments from three days ahead through today before feeding', () => {
+  const { vaccinationReminders } = require('../dist/lib/shared.js');
+  const reminder = (daysLeft, phase = 'upcoming') => ({
+    id: 8, doseId: daysLeft + 10, number: daysLeft + 2, daysLeft, date: '2026-12-17', phase,
+  });
+  const cards = vaccinationReminders([...[0, 1, 2, 3, 4, 7, 8, -1].map(day => reminder(day)),
+    reminder(1, 'unbooked'), reminder(0, 'unbooked')]);
+  assert.deepEqual(cards.priority.map(item => item.headline), ['今日接种', '明天接种', '还有 2 天', '还有 3 天']);
+  assert.deepEqual(cards.regular.map(item => item.headline), ['还有 4 天', '还有 7 天', '预约已过期', '待预约接种']);
+  assert.equal(cards.priority[1].dateLabel, '12月17日 周四');
+  assert.deepEqual(cards.priority.map(item => item.tone), ['soon', 'soon', 'upcoming', 'upcoming']);
+  const home = loadPage('home');
+  const original = global.wx;
+  const urls = [];
+  try {
+    global.wx = { ...original, navigateTo: ({ url }) => urls.push(url) };
+    home.recordVaccine({ currentTarget: { dataset: { id: 8, dose: 10 } } });
+    home.openVaccineReminder({ currentTarget: { dataset: { id: 8, appointment: 9 } } });
+    assert.deepEqual(urls, ['/pages/record/index?kind=vaccination&plan=8&pending=10', '/pages/vaccinations/index?id=8&appointment=9']);
+  } finally { global.wx = original; }
+});
+
+test('legacy dashboard resolves the booked first dose tomorrow without treating estimates as appointments', async () => {
+  const { resolveVaccinationReminders, vaccinationReminders, vaccinationDetail } = require('../dist/lib/shared.js');
+  const now = new Date(2026, 11, 16, 17, 5);
+  const entry = { id: 9, name: '麻腮风疫苗', number: 1, date: '2026-12-17', phase: 'prepare' };
+  const plan = { id: 9, doses: [{ id: 21, number: 1, administeredAt: null }],
+    next: { doseId: 21, appointment: true, date: entry.date } };
+  const load = async () => [plan];
+  const resolved = await resolveVaccinationReminders([entry], load, now);
+  const { priority, regular } = vaccinationReminders(resolved);
+  assert.equal(regular.length, 0);
+  assert.equal(priority[0].headline, '明天接种');
+  assert.equal(priority[0].status, '已预约');
+  assert.equal(priority[0].tone, 'soon');
+  assert.equal(priority[0].doseId, 21);
+  assert.equal(vaccinationDetail(plan).doses[0].state, '已预约');
+  assert.equal(await resolveVaccinationReminders(resolved, () => assert.fail('extra fetch'), now), resolved);
+  plan.next.appointment = false;
+  assert.deepEqual(await resolveVaccinationReminders([entry], load, now), []);
+  plan.doses[0].administeredAt = now.toISOString();
+  assert.deepEqual(await resolveVaccinationReminders([entry], load, now), []);
+  const template = readFileSync(join(root, 'pages/home/index.wxml'), 'utf8').split('<template name="vaccinationCards">')[1];
+  assert.match(template, /data-id="{{item.id}}" bindtap="openVaccineReminder">详情/);
+  assert.doesNotMatch(template, /全部计划|查看详情/);
+});

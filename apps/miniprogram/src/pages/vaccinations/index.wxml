@@ -57,7 +57,10 @@
         <view class="doseBody">
           <view wx:if="{{item.label}}" class="muted">推荐接种年龄　{{item.label}}</view>
           <view wx:if="{{item.interval}}" class="muted">{{item.interval}}</view>
-          <view wx:if="{{item.actual}}">接种时间　{{item.actual}}</view>
+          <view wx:if="{{item.actual}}" class="actualRow">
+            <view><text class="muted">接种时间　</text>{{item.actual}}</view>
+            <button class="textAction" data-id="{{item.id}}" disabled="{{busy}}" bindtap="editRecord">修改</button>
+          </view>
           <view wx:elif="{{item.appointment}}">{{item.expired ? '原预约日期' : '预约日期'}}　{{item.appointment}}{{item.expired ? ' · 未接种' : ''}}</view>
           <view wx:elif="{{item.estimate}}" class="muted">预计日期　{{item.estimate}}</view>
         </view>
@@ -65,15 +68,10 @@
           <view class="blockTitle">出门前请检查随身物品</view>
           <label wx:for="{{checklist}}" wx:for-item="document" wx:key="*this" class="document"><checkbox color="#159763" />{{document}}</label>
         </view>
-        <view class="doseActions">
-          <block wx:if="{{item.actual}}">
-            <button wx:if="{{selected.lastRecorded === item.id}}" class="textAction undo" disabled="{{busy}}" bindtap="undo">撤销记录</button>
-            <button class="textAction" data-id="{{item.id}}" bindtap="editRecord">修改记录</button>
-          </block>
-          <block wx:else>
-            <button class="textAction" data-id="{{item.id}}" bindtap="appointment" disabled="{{busy}}">{{item.action}}</button>
-            <button wx:if="{{item.appointment}}" class="primary" data-id="{{item.id}}" bindtap="record">记录接种</button>
-          </block>
+        <view wx:if="{{!item.actual}}" class="doseActions">
+          <button wx:if="{{item.appointment && !item.expired}}" class="textAction" data-id="{{item.id}}" bindtap="appointment" disabled="{{busy}}">调整预约</button>
+          <button class="{{item.appointment && !item.expired ? 'primary' : 'textAction'}}" data-id="{{item.id}}" bindtap="record" disabled="{{busy}}">记录接种</button>
+          <button wx:if="{{!item.appointment || item.expired}}" class="primary" data-id="{{item.id}}" bindtap="appointment" disabled="{{busy}}">{{item.action}}</button>
         </view>
       </view>
     </view>
@@ -97,7 +95,29 @@
 <view wx:if="{{babyId && !selected && !loading && !error}}" class="managementBar">
   <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加疫苗</button>
 </view>
-<view wx:if="{{editor}}" class="managementOverlay">
+<view wx:if="{{editor === 'edit'}}" class="managementOverlay">
+  <view class="managementBackdrop" bindtap="cancel"></view>
+  <view class="managementDialog editSheet" aria-role="dialog" aria-label="修改接种记录">
+    <view class="handle"></view>
+    <view class="row"><view class="title">修改接种记录</view><button class="textAction closeEdit" aria-label="关闭" disabled="{{busy}}" bindtap="cancel">×</button></view>
+    <view class="editName">{{selected.name}} · {{editTitle}}</view>
+    <view class="muted">修改实际接种日期及时间</view>
+    <view class="editFields">
+      <picker mode="date" end="{{today}}" value="{{date}}" data-key="date" disabled="{{busy}}" bindchange="field">
+        <view class="row"><text>接种日期</text><view>{{date}} <text class="muted">›</text></view></view>
+      </picker>
+      <picker mode="time" value="{{editTime}}" data-key="editTime" disabled="{{busy}}" bindchange="field">
+        <view class="row"><text>接种时间</text><view>{{editTime}} <text class="muted">›</text></view></view>
+      </picker>
+    </view>
+    <button class="primary saveEdit" disabled="{{busy}}" loading="{{busy}}" bindtap="save">保存修改</button>
+    <block wx:if="{{selected.lastRecorded === editId}}">
+      <button class="textAction undo" disabled="{{busy}}" bindtap="undo">撤销接种记录</button>
+      <view class="muted center">仅在接种记录填写错误时使用</view>
+    </block>
+  </view>
+</view>
+<view wx:elif="{{editor}}" class="managementOverlay">
   <view class="managementBackdrop"></view>
   <view class="managementDialog" aria-role="dialog" aria-label="{{editor === 'add' ? '添加疫苗' : appointmentTitle}}">
     <view class="row managementHeading">

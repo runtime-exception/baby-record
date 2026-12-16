@@ -19,6 +19,7 @@
     <button wx:if="{{summary.expiredItemCount > 0}}" class="panel homeLink" bindtap="openExpiry">
       <text class="linkIcon">⏰</text><view class="linkBody"><view class="linkTitle">{{summary.expiredItemCount}} 件开封物品已到期</view></view><text class="linkChevron">›</text>
     </button>
+    <template is="vaccinationCards" data="{{alerts: vaccineAlerts.priority, baby: baby}}" />
     <view wx:for="{{cards}}" wx:key="kind" class="panel dashboardCard {{item.kind}}">
       <view class="row dashboardCardHeader">
         <view class="muted"><text class="dashboardIcon">{{item.icon}}</text>{{item.label}}</view>
@@ -33,14 +34,7 @@
       </view>
       <view wx:if="{{item.warning}}" class="temperatureWarning">宝宝体温需要关注<view class="caption">请在宝宝平稳状态下进行测量</view></view>
     </view>
-    <view wx:for="{{vaccineAlerts}}" wx:key="id" class="panel vaccineAlert">
-      <view class="linkTitle">💉 {{baby.nickname || baby.name}} · {{item.name}} {{item.doseLabel}}</view>
-      <view class="caption">{{item.date}} · {{item.text}}</view>
-      <view class="row">
-        <button class="textAction" data-id="{{item.id}}" bindtap="openVaccineReminder">查看计划</button>
-        <button class="textAction" data-id="{{item.id}}" bindtap="recordVaccine">记录接种</button>
-      </view>
-    </view>
+    <template is="vaccinationCards" data="{{alerts: vaccineAlerts.regular, baby: baby}}" />
     <button class="panel homeLink allergy" bindtap="toggleAllergy" hover-class="pressed">
       <text class="linkIcon">🥣</text><view class="linkBody"><view class="linkTitle">宝宝辅食排敏</view><view class="caption">{{allergyHeadline}}</view></view>
       <text class="linkChevron">{{showAllergy ? '⌄' : '›'}}</text>
@@ -127,3 +121,31 @@
     </view>
   </view>
 </view>
+
+<template name="vaccinationCards">
+  <view wx:for="{{alerts}}" wx:key="key" class="panel dashboardCard vaccineAlert {{item.tone}}">
+    <view class="row dashboardCardHeader">
+      <view class="muted"><text class="dashboardIcon">💉</text>疫苗接种提醒</view>
+      <button class="textAction" data-id="{{item.id}}" bindtap="openVaccineReminder">详情 ›</button>
+    </view>
+    <view class="row vaccineWhen">
+      <text class="dashboardValue">{{item.headline}}</text>
+      <text class="muted">{{item.dateLabel}}</text>
+    </view>
+    <view class="vaccineName">{{item.name}} · {{item.doseLabel}}</view>
+    <view class="caption">{{baby.nickname || baby.name}} · {{item.status}}{{item.overdue || item.unbooked ? ' ' + item.date : ''}}</view>
+    <view wx:if="{{item.today}}" class="vaccineChecklist">
+      <view>出门前请准备</view>
+      <view>□　预防接种证（疫苗本）</view>
+      <view>□　宝宝医保卡</view>
+      <view>□　家长身份证</view>
+    </view>
+    <view wx:if="{{item.hint || item.unbooked || item.today || item.overdue}}" class="vaccineFooter">
+      <text wx:if="{{item.hint}}" class="vaccineHint">{{item.hint}}</text>
+      <view wx:if="{{item.unbooked || item.today || item.overdue}}" class="vaccineLinks">
+        <button wx:if="{{item.overdue || item.unbooked}}" class="{{item.unbooked ? 'primary' : 'textAction'}}" data-id="{{item.id}}" data-appointment="{{item.doseId}}" bindtap="openVaccineReminder">{{item.overdue ? '重新预约' : '设置预约'}}</button>
+        <button wx:if="{{item.today || item.overdue}}" class="primary" data-id="{{item.id}}" data-dose="{{item.doseId}}" bindtap="recordVaccine">记录接种</button>
+      </view>
+    </view>
+  </view>
+</template>

@@ -700,16 +700,24 @@ const reminderOptions = [
   { key: 'today', days: 0, label: '接种当日提醒' },
 ] as const;
 
+function doseAppointment(plan: VaccinationPlan, dose: VaccinationDose) {
+  const next = plan.next;
+  return dose.appointment ?? (next?.doseId === dose.id && next.appointment ? next.date : null);
+}
+
 export function vaccinationDetail(plan: VaccinationPlan) {
   const settings = plan.settings ?? { enabled: false, week: true, prepare: true, today: true, time: '08:00' };
   const total = plan.doses.length;
   const remaining = total - plan.completed;
-  const doses = plan.doses.map((dose) => ({
-    ...dose, title: vaccinationDoseLabel(dose.number, dose.oral),
-    state: dose.administeredAt ? '已接种' : dose.expired ? '预约已过期' : dose.appointment ? '已预约' : '未预约',
-    action: dose.expired ? '重新预约' : dose.appointment ? '调整预约' : '设置预约',
-    estimate: !dose.appointment && plan.next?.doseId === dose.id ? plan.next.date : null,
-  }));
+  const doses = plan.doses.map((dose) => {
+    const appointment = doseAppointment(plan, dose);
+    return {
+      ...dose, appointment, title: vaccinationDoseLabel(dose.number, dose.oral),
+      state: dose.administeredAt ? '已接种' : dose.expired ? '预约已过期' : appointment ? '已预约' : '未预约',
+      action: dose.expired ? '重新预约' : appointment ? '调整预约' : '设置预约',
+      estimate: !appointment && plan.next?.doseId === dose.id ? plan.next.date : null,
+    };
+  });
   const notices = doses.flatMap((dose) => (dose.notifications ?? []).map((note) => ({
     ...note, doseId: dose.id, title: dose.title, targetDate: dose.appointment,
   }))).sort((a, b) => a.scheduled.localeCompare(b.scheduled));
@@ -741,15 +749,63 @@ export function vaccinationDetail(plan: VaccinationPlan) {
 
 export interface VaccinationReminder {
   id: number;
+  doseId: number;
+  daysLeft: number;
   name: string;
   date: string;
-  phase: keyof typeof VACCINATION_REMINDER_TEXT;
+  phase: keyof typeof VACCINATION_REMINDER_TEXT | 'unbooked';
   number: number;
   oral: boolean;
 }
 
-export function vaccinationReminders(plans: VaccinationReminder[]) {
-  return plans.map((plan) => ({
-    ...plan, doseLabel: vaccinationDoseLabel(plan.number, plan.oral), text: VACCINATION_REMINDER_TEXT[plan.phase],
-  }));
+export async function resolveVaccinationReminders(
+  reminders: VaccinationReminder[], loadPlans: () => Promise<VaccinationPlan[]>, now = new Date(),
+): Promise<VaccinationReminder[]> {
+  const incomplete = (item: VaccinationReminder) => !Number.isFinite(item.daysLeft) || !item.doseId;
+  if (!reminders.some(incomplete)) return reminders;
+  const plans = await loadPlans().catch(() => null);
+  if (!plans) return reminders;
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return reminders.flatMap((item): VaccinationReminder[] => {
+    if (!incomplete(item)) return [item];
+    const plan = plans.find((entry) => entry.id === item.id);
+    const dose = plan?.doses.find((entry) => entry.number === item.number);
+    if (!plan || plan.paused || !dose || dose.administeredAt) return [];
+    const next = plan.next?.doseId === dose.id ? plan.next : null;
+    const appointment = doseAppointment(plan, dose);
+    const date = appointment || next?.date;
+    if (!date) return [];
+    const daysLeft = (Date.parse(date + 'T00:00:00Z') - today) / 86400000;
+    if (!Number.isFinite(daysLeft) || daysLeft > 7 || (!appointment && daysLeft > 0)) return [];
+    const phase = !appointment ? 'unbooked' : daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' :
+      daysLeft <= 3 ? 'prepare' : 'upcoming';
+    return [{ ...item, doseId: dose.id, date, daysLeft, phase }];
+  }).sort((a, b) => a.daysLeft - b.daysLeft || a.doseId - b.doseId);
 }
+
+export function vaccinationReminders(plans: VaccinationReminder[]) {
+  const cards = plans.flatMap((plan) => {
+    const days = plan.daysLeft;
+    const legacy = !Number.isFinite(days) || !plan.doseId;
+    const unbooked = plan.phase === 'unbooked';
+    if (days > 7 || (unbooked && days > 0)) return [];
+    const overdue = !legacy && !unbooked && days < 0;
+    const today = !legacy && !unbooked && days === 0;
+    const tomorrow = !legacy && !unbooked && days === 1;
+    const date = new Date(plan.date + 'T00:00:00Z');
+    const dateLabel = (date.getUTCMonth() + 1) + '月' + date.getUTCDate() + '日 周' + '日一二三四五六'[date.getUTCDay()];
+    return [{
+      ...plan, key: plan.id + '-' + plan.number, dateLabel, doseLabel: vaccinationDoseLabel(plan.number, plan.oral),
+      priority: !legacy && !unbooked && days >= 0 && days <= 3,
+      headline: legacy ? '请核对预约' : unbooked ? '待预约接种' : overdue ? '预约已过期' :
+        today ? '今日接种' : tomorrow ? '明天接种' : '还有 ' + days + ' 天',
+      tone: overdue ? 'late' : unbooked || tomorrow || today ? 'soon' : 'upcoming',
+      status: legacy ? '预约信息暂未同步' : unbooked ? '未预约' : overdue ? '原预约日期' : '已预约',
+      hint: overdue ? '请确认是否已完成接种' : unbooked ? '已到推荐接种日期' : tomorrow ? '请提前准备接种所需证件' : '',
+      today, overdue, unbooked,
+    }];
+  });
+  return { priority: cards.filter((card) => card.priority), regular: cards.filter((card) => !card.priority) };
+}
+
+export type VaccinationCard = ReturnType<typeof vaccinationReminders>['regular'][number];

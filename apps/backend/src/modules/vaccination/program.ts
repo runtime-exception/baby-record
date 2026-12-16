@@ -112,7 +112,7 @@ export function reminderWindow(target: string, daysBefore: LeadTime, time = '08:
   const date = addDate(target, day(-daysBefore));
   const clock = daysBefore === 0 ? time : '09:00';
   const start = new Date(date + 'T' + clock + ':00');
-  return { start, end: new Date(+start + 60_000), local: date + ' ' + clock };
+  return { start, clock, end: new Date(+start + 60_000), local: date + ' ' + clock };
 }
 
 export function reminderPhase(target: string, today: string) {

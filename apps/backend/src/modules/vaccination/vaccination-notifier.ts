@@ -55,6 +55,34 @@ export class VaccinationNotifier implements OnApplicationBootstrap, OnModuleDest
     }
   }
 
+  private messageData(template: string, kind: LeadTime, name: string, number: number, target: string, clock: string): Record<string, { value: string }> {
+    const doseText = `第${number}剂`;
+    const title = (suffix: string) => Array.from(name).slice(0, 20 - suffix.length).join('') + suffix;
+    if (template === this.config.get<string>('WECHAT_VACCINATION_SCHEDULE_TEMPLATE_ID')) {
+      // 模板 571。预约只有日期，time6 使用提醒时间，不能推断门诊到诊时刻。
+      const label = kind === 0 ? '今日接种' : `接种前${kind}天`;
+      return {
+        date4: { value: target },
+        thing5: { value: title(' ' + doseText) },
+        time6: { value: clock },
+        thing2: { value: label + '，开始时间为提醒时间' },
+      };
+    }
+    const nameKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_NAME_KEY`) || 'thing1';
+    const dateKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_DATE_KEY`) || 'date2';
+    const noteKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_NOTE_KEY`) || 'thing3';
+    const doseKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_DOSE_KEY`);
+    const suffix = doseKey ? '' : ' ' + doseText;
+    const note = kind === 7 ? '请核对接种证与门诊预约' : kind === 3 ? '备好接种证，可按日常习惯安排洗澡'
+      : '今日预约接种，请带接种证及相关证件';
+    return {
+      [nameKey]: { value: title(suffix) },
+      ...(doseKey ? { [doseKey]: { value: doseKey.startsWith('number') ? String(number) : doseText } } : {}),
+      [dateKey]: { value: target },
+      [noteKey]: { value: note },
+    };
+  }
+
   private async deliver(id: number, babyId: string, at?: Date) {
     await this.prisma.$transaction(async (db) => {
       await this.vaccination.lockBaby(db, babyId);
@@ -76,7 +104,7 @@ export class VaccinationNotifier implements OnApplicationBootstrap, OnModuleDest
         || !template || row.templateId !== template || !dose.appointment || dose.administeredAt
         || dateOnly(dose.appointment) !== target || !prefs) return save('CANCELLED');
       if (dose.plan.paused || !prefs.enabled || !prefs[reminderKeys[kind]]) return save('PAUSED');
-      const { start, end } = reminderWindow(target, kind, prefs.time);
+      const { start, end, clock } = reminderWindow(target, kind, prefs.time);
       const now = at ?? new Date();
       if (now >= end) return save('EXPIRED');
       if (now < start) return save('PENDING', row.attempts, start);
@@ -84,21 +112,9 @@ export class VaccinationNotifier implements OnApplicationBootstrap, OnModuleDest
         where: { doseId: dose.id, accountId, daysBefore: kind, status: { in: ['SENT', 'UNKNOWN'] } },
       });
       if (sent) return save('CANCELLED');
-      const nameKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_NAME_KEY`) || 'thing1';
-      const dateKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_DATE_KEY`) || 'date2';
-      const noteKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_NOTE_KEY`) || 'thing3';
-      const doseKey = this.config.get<string>(`WECHAT_VACCINATION_${kind}D_DOSE_KEY`);
-      const doseText = `第${dose.number}剂`;
-      const suffix = doseKey ? '' : ' ' + doseText;
-      const note = kind === 7 ? '请核对接种证与门诊预约' : kind === 3 ? '备好接种证，可按日常习惯安排洗澡'
-        : '今日预约接种，请带接种证及相关证件';
+      const data = this.messageData(template, kind, dose.plan.name, dose.number, target, clock);
       const code = await this.auth.sendSubscription(row.account.openId, template,
-        `pages/vaccinations/index?babyId=${babyId}&id=${dose.planId}`, {
-          [nameKey]: { value: Array.from(dose.plan.name).slice(0, 20 - suffix.length).join('') + suffix },
-          ...(doseKey ? { [doseKey]: { value: doseKey.startsWith('number') ? String(dose.number) : doseText } } : {}),
-          [dateKey]: { value: target },
-          [noteKey]: { value: note },
-        }).catch(() => null);
+        `pages/vaccinations/index?babyId=${babyId}&id=${dose.planId}`, data).catch(() => null);
       const attempts = row.attempts + 1;
       return save(code === 0 ? 'SENT' : code === null ? 'UNKNOWN' : 'FAILED', attempts);
     }, { timeout: 45_000 });

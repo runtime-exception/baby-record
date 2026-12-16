@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 import { useBabyStore } from '@/stores/baby';
 import { useDashboardStore } from '@/stores/dashboard';
 import { useRecordStore } from '@/stores/record';
+import VaccinationReminderCard from '@/components/VaccinationReminderCard.vue';
 import StatCard from '@/components/StatCard.vue';
 import QuickActionButton from '@/components/QuickActionButton.vue';
 import { fmtTime, minutesToText } from '@/utils/format';
@@ -230,19 +231,9 @@ const feedingAdvice = computed(() => {
       </RouterLink>
     </div>
 
-    <section v-if="vaccineAlerts.length" aria-label="疫苗接种提醒" class="mx-5 mt-4 space-y-3">
-      <div v-for="alert in vaccineAlerts" :key="alert.id" class="rounded-3xl bg-ios-card p-4 shadow-card">
-        <p class="text-sm font-semibold">💉 {{ baby.nickname || baby.name }} · {{ alert.name }} {{ alert.doseLabel }}</p>
-        <p class="mt-1 text-xs text-ios-secondary">{{ alert.date }} · {{ alert.text }}</p>
-        <div class="mt-2 flex flex-wrap gap-4 text-sm text-ios-blue">
-          <RouterLink :to="{ name: 'profile-vaccinations', query: { id: alert.id } }">查看计划</RouterLink>
-          <RouterLink :to="{ name: 'record-vaccination', query: { plan: alert.id } }">记录接种</RouterLink>
-        </div>
-      </div>
-    </section>
-
     <!-- 状态卡片 -->
     <section class="px-5 mt-4 space-y-3">
+      <VaccinationReminderCard v-for="alert in vaccineAlerts.priority" :key="alert.key" :alert="alert" :baby-name="baby.nickname || baby.name" />
       <StatCard
         icon="🍼"
         title="距离上次喂养"
@@ -346,6 +337,7 @@ const feedingAdvice = computed(() => {
           <p class="text-xs mt-1">请在宝宝平稳状态下进行测量</p>
         </div>
       </div>
+      <VaccinationReminderCard v-for="alert in vaccineAlerts.regular" :key="alert.key" :alert="alert" :baby-name="baby.nickname || baby.name" />
     </section>
 
     <!-- 辅食排敏摘要 -->

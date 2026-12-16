@@ -4,7 +4,7 @@ import {
 } from '@baby-record/shared';
 import { api, babyContext, explain, isCurrentBaby, report, selectBaby } from '../../lib/api';
 import { applyAppearance, isDarkAppearance } from '../../lib/appearance';
-import { confirm, dateString, timeString } from '../../lib/format';
+import { dateTime, dateString, timeString } from '../../lib/format';
 
 const units = ['day', 'week', 'month'] as const;
 const labels = units.map((unit) => VACCINATION_INTERVAL_UNITS[unit]);
@@ -32,13 +32,16 @@ Page({
   data: {
     dark: false, id: 0, babyId: '', babyName: '', target: '', returnToRecord: false, plans: [] as DisplayPlan[],
     visiblePlans: [] as DisplayPlan[], selected: null as DisplayPlan | null, search: '',
+    editId: 0, editTitle: '', editTime: '', today: '',
     checklist: VACCINATION_CHECKLIST, appointmentId: 0, appointmentTitle: '', editor: '', templateKey: '', templates: [] as VaccinationTemplate[], visibleTemplates: [] as VaccinationTemplate[],
     templateSearch: '', name: '', count: '1', date: '', intervals: [] as DraftInterval[], labels,
     busy: false, loading: true, error: '', templateError: '',
   },
   version: 0,
+  requestedAppointment: 0,
   timer: undefined as number | undefined,
-  onLoad(query: { babyId?: string; id?: string; add?: string }) {
+  onLoad(query: { babyId?: string; id?: string; add?: string; appointment?: string }) {
+    this.requestedAppointment = Number(query.appointment) || 0;
     const id = Number(query.id) || 0;
     this.setData({ id, target: query.babyId ?? '', returnToRecord: query.add === '1' });
   },
@@ -71,6 +74,10 @@ Page({
       if (request !== this.version || !isCurrentBaby(baby.id)) return;
       this.setData({ babyId: baby.id, babyName: baby.nickname || baby.name, plans: items.map(displayPlan), error: '' });
       this.showPlans();
+      if (this.requestedAppointment) {
+        this.openAppointment(this.requestedAppointment);
+        this.requestedAppointment = 0;
+      }
       if (this.data.returnToRecord && !this.data.editor) void this.add();
     } catch (error) {
       if (request === this.version) this.setData({ error: explain(error) });
@@ -124,8 +131,9 @@ Page({
     intervals[index] = { ...intervals[index], [String(key)]: key === 'unitIndex' ? Number(event.detail.value) : event.detail.value };
     this.setData({ intervals });
   },
-  appointment(event: WxEvent) {
-    const dose = this.data.selected?.doses.find((item) => item.id === Number(event.currentTarget.dataset.id));
+  appointment(event: WxEvent) { this.openAppointment(Number(event.currentTarget.dataset.id)); },
+  openAppointment(id: number) {
+    const dose = this.data.selected?.doses.find((item) => item.id === id);
     if (dose && !dose.administeredAt && !this.data.busy) this.setData({
       editor: 'appointment', appointmentId: dose.id, appointmentTitle: dose.title + '预约', date: dose.appointment || '',
     });
@@ -139,6 +147,14 @@ Page({
   async save() {
     const { editor, templateKey, name, count, date, intervals, selected, babyId } = this.data;
     if (this.data.busy || !isCurrentBaby(babyId) || !editor) return;
+    if (editor === 'edit') {
+      const dose = selected?.doses.find((item) => item.id === this.data.editId);
+      if (!dose?.administeredAt) return report(new Error('接种记录已变更，请重新选择'));
+      const administeredAt = dateTime(date, this.data.editTime);
+      if (Date.parse(administeredAt) > Date.now()) return report(new Error('接种时间不能晚于现在'));
+      if (dose.actual === date + ' ' + this.data.editTime) return this.cancel();
+      return this.mutate('/vaccinations/doses/' + dose.id, 'PATCH', { administeredAt });
+    }
     if (editor === 'appointment') {
       const dose = selected?.doses.find((item) => item.id === this.data.appointmentId);
       if (!dose || dose.administeredAt) return report(new Error('接种状态已改变，请重新选择针次'));
@@ -186,17 +202,28 @@ Page({
     if (selected) return this.mutate('/vaccinations/' + selected.id, 'PATCH', { paused: !selected.paused });
   },
   async undo() {
-    const { selected, babyId } = this.data;
-    const dose = selected?.doses.find((item) => item.id === selected.lastRecorded);
-    if (!dose || this.data.busy || !await confirm('撤销接种记录', '撤销最近一剂后，进度和提醒会重新计算。') || !isCurrentBaby(babyId)) return;
-    await this.mutate('/vaccinations/doses/' + dose.id, 'DELETE');
+    const { selected, editId, editTitle, babyId, editor, busy } = this.data;
+    if (busy || editor !== 'edit' || !selected || selected.lastRecorded !== editId) return;
+    const accepted = await new Promise<boolean>((resolve) => wx.showModal({
+      title: '撤销接种记录？',
+      content: '撤销后，' + selected.name + ' ' + editTitle + ' 将恢复为未接种状态，接种进度及后续提醒将重新计算。',
+      confirmText: '确认撤销', confirmColor: '#e23c45',
+      success: (result) => resolve(result.confirm), fail: () => resolve(false),
+    }));
+    if (accepted && this.data.editor === 'edit' && this.data.editId === editId && isCurrentBaby(babyId)) {
+      await this.mutate('/vaccinations/doses/' + editId, 'DELETE');
+    }
   },
   record(event: WxEvent) {
     if (this.data.selected) wx.navigateTo({ url: '/pages/record/index?kind=vaccination&plan=' + this.data.selected.id
       + '&pending=' + Number(event.currentTarget.dataset.id) });
   },
   editRecord(event: WxEvent) {
-    wx.navigateTo({ url: '/pages/record/index?kind=vaccination&id=' + Number(event.currentTarget.dataset.id) });
+    const dose = this.data.selected?.doses.find((item) => item.id === Number(event.currentTarget.dataset.id));
+    if (!dose?.administeredAt || this.data.busy) return;
+    const actual = new Date(dose.administeredAt);
+    this.setData({ editor: 'edit', editTitle: dose.title, editId: dose.id,
+      date: dateString(actual), editTime: timeString(actual), today: dateString() });
   },
   changeSetting(event: WxEvent<{ value: boolean | string }>) {
     const { selected, busy } = this.data;

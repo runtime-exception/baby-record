@@ -29,6 +29,7 @@ export const validationSchema = Joi.object({
   WECHAT_APP_ID: Joi.string().allow("").optional(),
   WECHAT_APP_SECRET: Joi.string().allow("").optional(),
   WECHAT_EXPIRY_TEMPLATE_ID: Joi.string().allow('').optional(),
+  WECHAT_VACCINATION_SCHEDULE_TEMPLATE_ID: Joi.string().trim().allow('').default('EL8MEAwnWrpv2S-n3AS5tslMQDJK8QH5Uol9jq-uK48'),
   WECHAT_EXPIRY_NAME_KEY: Joi.string().pattern(/^thing[1-9]\d*$/).optional(),
   WECHAT_EXPIRY_TIME_KEY: Joi.string().pattern(/^(time|date)[1-9]\d*$/).optional(),
   WECHAT_ENV_VERSION: Joi.string().valid("develop", "trial", "release").default("release"),

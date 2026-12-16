@@ -48,7 +48,8 @@ export class VaccinationService {
 
   templateId(daysBefore: LeadTime) {
     if (!this.config.get('auth.wechatAppId') || !this.config.get('auth.wechatAppSecret')) return null;
-    return this.config.get<string>(`WECHAT_VACCINATION_${daysBefore}D_TEMPLATE_ID`) || null;
+    return this.config.get<string>(`WECHAT_VACCINATION_${daysBefore}D_TEMPLATE_ID`)
+      || this.config.get<string>('WECHAT_VACCINATION_SCHEDULE_TEMPLATE_ID') || null;
   }
 
   templates() {
@@ -129,12 +130,18 @@ export class VaccinationService {
     const today = localDay(now);
     return plans.flatMap((plan) => {
       if (plan.paused) return [];
-      const { next, date } = schedule(plan, plans, birth, now);
-      const phase = date && reminderPhase(date, today);
-      if (!next || !date || !phase) return [];
-      return [{ id: plan.id, name: plan.name, date, phase, number: next.number,
-        oral: programOf(plan).doses[next.number - 1].oral ?? false }];
-    }).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+      const { next, date: estimateDate } = schedule(plan, plans, birth, now);
+      return plan.doses.flatMap((dose) => {
+        if (dose.administeredAt) return [];
+        const date = dose.appointment ? dateOnly(dose.appointment) : dose.id === next?.id ? estimateDate : null;
+        if (!date) return [];
+        const daysLeft = (Date.parse(date) - Date.parse(today)) / 86400000;
+        if (daysLeft > 7 || (!dose.appointment && daysLeft > 0)) return [];
+        return [{ id: plan.id, doseId: dose.id, name: plan.name, date, daysLeft,
+          phase: dose.appointment ? reminderPhase(date, today) : 'unbooked', number: dose.number,
+          oral: programOf(plan).doses[dose.number - 1].oral ?? false }];
+      });
+    }).sort((a, b) => a.daysLeft - b.daysLeft || a.doseId - b.doseId);
   }
 
   async list(req: FamilyRequest) {
@@ -268,7 +275,7 @@ export class VaccinationService {
       const following = dose.plan.doses.slice(dose.number).find((item) => item.administeredAt)?.administeredAt;
       if (action === 'create') {
         if (dose.administeredAt && +dose.administeredAt === Number(administeredAt)) return { id };
-        if (dose.administeredAt || (!dose.appointment && dose.plan.doses.find((item) => !item.administeredAt)?.id !== id)) invalid('接种进度已更新，请重新选择剂次');
+        if (dose.administeredAt) invalid('接种进度已更新，请重新选择剂次');
       } else if (!dose.administeredAt) {
         missing();
       }
