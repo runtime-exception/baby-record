@@ -40,6 +40,19 @@ module.exports = async function testVaccinations({ prisma, send, okay, blocked, 
   const [one, two, three, four] = initial.doses.map((dose) => route + '/doses/' + dose.id);
   await blocked(one, { ...outsiderScope, body: { administeredAt: '2025-01-31T01:00:00Z' } });
   await blocked(two, { ...momScope, body: { administeredAt: '2025-01-31T01:00:00Z' } });
+  assert.equal(initial.settings.time, '08:00');
+  assert.equal(initial.settings.enabled, false);
+  await okay(three + '/appointment', { ...momScope, method: 'PATCH', body: { date: '2025-03-06' } });
+  const booked = await getPlan();
+  assert.equal(booked.doses[0].appointment, '2025-01-31');
+  assert.equal(booked.doses[1].appointment, null);
+  assert.equal(booked.doses[2].appointment, '2025-03-06');
+  assert.equal(booked.doses[2].expired, true);
+  await blocked(two + '/appointment', { ...momScope, method: 'PATCH', body: { date: '2025-03-10' } });
+  await blocked(three + '/subscribe', { ...dadScope, body: {
+    daysBefore: 0, targetDate: '2025-03-06', templateId: 'fixture-vaccination-0',
+  } });
+  await okay(three + '/appointment', { ...momScope, method: 'PATCH', body: { date: null } });
   const concurrent = await Promise.all([
     send(one, { ...momScope, body: { administeredAt: '2025-01-31T01:00:00Z' } }),
     send(one, { ...dadScope, body: { administeredAt: '2025-01-31T02:00:00Z' } }),
@@ -71,15 +84,32 @@ module.exports = async function testVaccinations({ prisma, send, okay, blocked, 
   await blocked(four + '/subscribe', { ...webScope, body: grant(7, targetDate) });
   await subscribe(7, targetDate);
   await okay(four + '/appointment', dateBody(laterDate));
-  assert.equal((await prisma.vaccinationSubscription.findFirst({ where: { doseId: threeOfFour.next.doseId } })).status, 'CANCELLED');
+  assert.equal((await prisma.vaccinationSubscription.findFirst({ where: { doseId: threeOfFour.next.doseId, targetDate: new Date(targetDate) } })).status, 'CANCELLED');
   await blocked(four + '/subscribe', { ...dadScope, body: grant(3, targetDate) });
-  await Promise.all([subscribe(7, laterDate), subscribe(3, laterDate), subscribe(3, laterDate)]);
+  const settingsPath = route + '/' + created.id + '/reminders';
+  const settings = (body) => okay(settingsPath, { ...dadScope, method: 'PATCH', body });
+  await blocked(settingsPath, { ...outsiderScope, method: 'PATCH', body: { enabled: false } });
+  await blocked(settingsPath, { ...dadScope, method: 'PATCH', body: { time: '25:60' } });
+  assert.equal((await getPlan(dadScope)).next.notifications[0].active, true);
+  assert.equal((await getPlan(momScope)).settings.enabled, false);
+  await Promise.all([subscribe(0, laterDate), subscribe(3, laterDate), subscribe(3, laterDate)]);
+  await settings({ prepare: false, time: '08:15' });
+  await settings({ enabled: false });
+  assert.ok((await getPlan(dadScope)).next.notifications.every((item) => !item.active));
+  await settings({ enabled: true });
+  const restored = await getPlan(dadScope);
+  assert.equal(restored.settings.prepare, false);
+  assert.deepEqual(restored.next.notifications.map((item) => item.active), [true, false, true]);
+  assert.equal(restored.next.notifications[2].scheduled, laterDate + ' 08:15');
+  await settings({ prepare: true });
 
   const deliveries = [];
   const config = new ConfigService({
     auth: { wechatAppId: 'fixture-app', wechatAppSecret: 'fixture-secret' },
     WECHAT_VACCINATION_7D_TEMPLATE_ID: 'fixture-vaccination-7',
     WECHAT_VACCINATION_3D_TEMPLATE_ID: 'fixture-vaccination-3',
+    WECHAT_VACCINATION_0D_TEMPLATE_ID: 'fixture-vaccination-0',
+    WECHAT_VACCINATION_0D_DOSE_KEY: 'number4',
   });
   const auth = { sendSubscription: async (...args) => { deliveries.push(args); return 0; } };
   const service = new VaccinationService(prisma, config);
@@ -95,6 +125,14 @@ module.exports = async function testVaccinations({ prisma, send, okay, blocked, 
   assert.equal(deliveries[1][1], 'fixture-vaccination-3');
   assert.match(deliveries[1][3].thing3.value, /洗澡/);
 
+  await worker.drain(reminderWindow(laterDate, 0).start);
+  assert.equal(deliveries.length, 2);
+  await worker.drain(reminderWindow(laterDate, 0, '08:15').start);
+  assert.equal(deliveries.length, 3);
+  assert.equal(deliveries[2][1], 'fixture-vaccination-0');
+  assert.equal(deliveries[2][3].number4.value, '4');
+  await okay(four + '/appointment', dateBody(targetDate));
+  await blocked(four + '/subscribe', { ...dadScope, body: grant(0, targetDate) });
   await okay(four, { ...momScope, body: { administeredAt: '2025-04-06T02:00:00Z' } });
   const complete = await getPlan(webScope);
   assert.equal(complete.completed, 4);

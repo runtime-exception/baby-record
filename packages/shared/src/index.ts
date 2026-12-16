@@ -625,9 +625,36 @@ export const VACCINATION_REMINDER_TEXT = {
 } as const;
 
 export const VACCINATION_SUBSCRIPTION_TEXT: Record<string, string> = {
-  NONE: '未订阅', PENDING: '已订阅', RETRYING: '稍后重试', SENDING: '正在发送',
+  NONE: '待授权', PENDING: '已授权', PAUSED: '已暂停', RETRYING: '稍后重试', SENDING: '正在发送',
   SENT: '已发送', FAILED: '发送失败', UNKNOWN: '发送结果待确认', CANCELLED: '已取消', EXPIRED: '提醒时段已过',
 };
+
+export interface VaccinationSettings {
+  enabled: boolean;
+  week: boolean;
+  prepare: boolean;
+  today: boolean;
+  time: string;
+}
+
+export interface VaccinationNotification {
+  daysBefore: 7 | 3 | 0;
+  templateId: string | null;
+  status: string;
+  canSubscribe: boolean;
+  scheduled: string;
+  active: boolean;
+}
+
+export interface VaccinationDose extends VaccinationRule {
+  id: number;
+  number: number;
+  administeredAt: string | null;
+  appointment: string | null;
+  expired: boolean;
+  dueToday: boolean;
+  notifications: VaccinationNotification[];
+}
 
 export interface VaccinationPlan {
   id: number;
@@ -637,14 +664,15 @@ export interface VaccinationPlan {
   paused: boolean;
   source?: string;
   version?: string;
-  doses: (VaccinationRule & { id: number; number: number; administeredAt: string | null })[];
+  doses: VaccinationDose[];
+  settings: VaccinationSettings;
   next: {
     doseId: number;
     number: number;
     date: string | null;
     appointment: boolean;
     phase: keyof typeof VACCINATION_REMINDER_TEXT | null;
-    notifications: { daysBefore: 7 | 3; templateId: string | null; status: string; canSubscribe: boolean }[];
+    notifications: VaccinationNotification[];
   } | null;
 }
 
@@ -663,6 +691,53 @@ export interface VaccinationRecord {
 }
 
 export const vaccinationDoseLabel = (number: number, oral: boolean) => `第 ${number} ${oral ? '剂' : '针'}`;
+
+export const VACCINATION_CHECKLIST = ['儿童预防接种证（疫苗本）', '宝宝医保卡', '家长身份证', '接种门诊要求的其他材料'];
+
+const reminderOptions = [
+  { key: 'week', days: 7, label: '预约前 7 天提醒' },
+  { key: 'prepare', days: 3, label: '预约前 3 天提醒' },
+  { key: 'today', days: 0, label: '接种当日提醒' },
+] as const;
+
+export function vaccinationDetail(plan: VaccinationPlan) {
+  const settings = plan.settings ?? { enabled: false, week: true, prepare: true, today: true, time: '08:00' };
+  const total = plan.doses.length;
+  const remaining = total - plan.completed;
+  const doses = plan.doses.map((dose) => ({
+    ...dose, title: vaccinationDoseLabel(dose.number, dose.oral),
+    state: dose.administeredAt ? '已接种' : dose.expired ? '预约已过期' : dose.appointment ? '已预约' : '未预约',
+    action: dose.expired ? '重新预约' : dose.appointment ? '调整预约' : '设置预约',
+    estimate: !dose.appointment && plan.next?.doseId === dose.id ? plan.next.date : null,
+  }));
+  const notices = doses.flatMap((dose) => (dose.notifications ?? []).map((note) => ({
+    ...note, doseId: dose.id, title: dose.title, targetDate: dose.appointment,
+  }))).sort((a, b) => a.scheduled.localeCompare(b.scheduled));
+  const options = reminderOptions.map((option) => {
+    const items = notices.filter((note) => note.daysBefore === option.days);
+    const eligible = items.filter((note) => note.status !== 'EXPIRED' && note.status !== 'SENT');
+    const pending = eligible.find((note) => note.canSubscribe);
+    const focus = pending ?? eligible.find((note) => !note.active) ?? eligible[0] ?? items[items.length - 1];
+    const description = !focus ? '' : !focus.templateId ? '模板未配置' :
+      VACCINATION_SUBSCRIPTION_TEXT[focus.status] ?? '待确认';
+    return { ...option, checked: settings[option.key], pending, unconfigured: focus && !focus.templateId,
+      description: focus && settings[option.key] ? focus.title + ' · ' + description : '' };
+  });
+  const active = settings.enabled && !!remaining && !plan.paused;
+  const upcoming = active ? notices.find((item) => item.active) : null;
+  const summary = !remaining ? '全部接种完成，提醒已停止' : plan.paused ? '此计划已暂停' :
+    !settings.enabled ? '微信提醒已关闭，保留各项设置' :
+    !options.some((option) => option.checked) ? '请开启至少一项提醒' :
+    !notices.length ? '设置预约后可在微信小程序授权提醒' :
+    options.some((option) => option.checked && option.unconfigured) ? '微信模板未配置，暂无可发送的提醒' :
+    notices.some((note) => ['NONE', 'FAILED', 'CANCELLED'].includes(note.status) && options.some((option) =>
+      option.days === note.daysBefore && option.checked)) ? '请在微信小程序授权，开关仅保存提醒偏好' : '暂无待发送的提醒';
+  return { ...plan, settings, doses, remaining, percent: total ? plan.completed * 100 / total : 0,
+    state: !remaining ? '已完成' : plan.completed ? '接种中' : '未开始',
+    unit: doses.some((dose) => dose.oral) ? '剂' : '针',
+    lastRecorded: doses.filter((dose) => dose.administeredAt).pop()?.id,
+    active, options, upcoming, summary };
+}
 
 export interface VaccinationReminder {
   id: number;

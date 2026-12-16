@@ -6,10 +6,12 @@ import { ErrorCode } from '../../common/enums/error-code.enum';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { FamilyRequest } from '../auth/family-scope';
 import { localDay } from '../scheduled-tasks/schedule';
-import { catalog, dateOnly, displayProgram, estimate, Program, reminderPhase, reminderWindow } from './program';
-import type { CreateVaccinationDto, VaccinationSubscribeDto } from './vaccination.dto';
+import { catalog, dateOnly, displayProgram, estimate, Program, LeadTime, reminderKeys, reminderPhase, reminderWindow } from './program';
+import type { CreateVaccinationDto, VaccinationPreferenceDto, VaccinationSubscribeDto } from './vaccination.dto';
 
-export const leadTimes = [7, 3] as const;
+export const leadTimes = [7, 3, 0] as const;
+const defaults = { enabled: false, week: true, prepare: true, today: true, time: '08:00' };
+const finalStates = ['SENT', 'UNKNOWN', 'SENDING'];
 
 type Plan = VaccinationPlan & { doses: VaccinationDose[] };
 type Schedule = { next: VaccinationDose | undefined; date: string | null; overlap: boolean };
@@ -36,14 +38,15 @@ function schedule(plan: Plan, plans: Plan[], birth: string, now: Date): Schedule
   const appointment = next.appointment && dateOnly(next.appointment);
   const date = appointment ? (appointment >= earliestAppointment ? appointment : null)
     : overlap ? null : estimate(rule, birth, actual, localDay(now));
-  return { next, date, overlap };
+  const following = plan.doses.slice(next.number).find((item) => item.administeredAt)?.administeredAt;
+  return { next, date: following && date && date > localDay(following) ? null : date, overlap };
 }
 
 @Injectable()
 export class VaccinationService {
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
 
-  templateId(daysBefore: 7 | 3) {
+  templateId(daysBefore: LeadTime) {
     if (!this.config.get('auth.wechatAppId') || !this.config.get('auth.wechatAppSecret')) return null;
     return this.config.get<string>(`WECHAT_VACCINATION_${daysBefore}D_TEMPLATE_ID`) || null;
   }
@@ -64,20 +67,59 @@ export class VaccinationService {
     });
   }
 
-  private async cancelStale(db: Prisma.TransactionClient, babyId: string, birth: string) {
-    const plans = await this.plans(db, babyId);
+  async preferences(req: FamilyRequest, planId: number, dto: VaccinationPreferenceDto) {
+    return this.prisma.$transaction(async (db) => {
+      await this.lockBaby(db, req.babyId);
+      const plan = await db.vaccinationPlan.findFirst({ where: { id: planId, babyId: req.babyId } });
+      if (!plan) missing();
+      const key = { planId, accountId: req.accountId };
+      await db.vaccinationPreference.upsert({ where: { planId_accountId: key }, create: { ...key, ...dto }, update: dto });
+      await this.reschedule(db, planId, req.accountId);
+      return { id: planId };
+    });
+  }
+
+  private async reschedule(db: Prisma.TransactionClient, planId: number, accountId?: number) {
+    const plan = await db.vaccinationPlan.findUniqueOrThrow({
+      where: { id: planId },
+      include: {
+        preferences: { where: { accountId } },
+        doses: { include: { subscriptions: { where: { accountId } } } },
+      },
+    });
     const now = new Date();
-    for (const plan of plans) {
-      const { date, next } = schedule(plan, plans, birth, now);
-      await db.vaccinationSubscription.updateMany({
-        where: {
-          dose: { planId: plan.id }, status: { in: ['PENDING', 'SENDING'] },
-          ...(date && next && !plan.paused ? {
-            NOT: { doseId: next.id, targetDate: new Date(date) },
-          } : {}),
-        },
-        data: { status: 'CANCELLED' },
-      });
+    for (const dose of plan.doses) {
+      for (const row of dose.subscriptions) {
+        if (!['PENDING', 'PAUSED'].includes(row.status)) continue;
+        const kind = row.daysBefore as LeadTime;
+        const prefs = plan.preferences.find((item) => item.accountId === row.accountId) ?? defaults;
+        const target = dose.appointment;
+        const update = (status: string, retryAt?: Date) => db.vaccinationSubscription.update({
+          where: { id: row.id }, data: { status, retryAt },
+        });
+        if (dose.administeredAt || !target || row.templateId !== this.templateId(kind)) {
+          await update('CANCELLED');
+          continue;
+        }
+        const { start } = reminderWindow(dateOnly(target), kind, prefs.time);
+        const active = prefs.enabled && prefs[reminderKeys[kind]] && !plan.paused;
+        const status = start <= now ? 'EXPIRED' : active ? 'PENDING' : 'PAUSED';
+        if (+target === +row.targetDate) {
+          if (status === 'EXPIRED' && active && row.status === 'PENDING' && +start === +row.retryAt) continue;
+          if (status !== row.status || +start !== +row.retryAt) await update(status, start);
+          continue;
+        }
+        await update('CANCELLED');
+        const sameKind = dose.subscriptions.filter((item) =>
+          item.accountId === row.accountId && item.daysBefore === kind);
+        if (sameKind.some((item) => finalStates.includes(item.status))) continue;
+        const prior = sameKind.find((item) => +item.targetDate === +target);
+        const data = { status, retryAt: start, attempts: 0, templateId: row.templateId };
+        if (prior) await db.vaccinationSubscription.update({ where: { id: prior.id }, data });
+        else await db.vaccinationSubscription.create({ data: {
+          ...data, doseId: dose.id, accountId: row.accountId, daysBefore: kind, targetDate: target,
+        } });
+      }
     }
   }
 
@@ -97,40 +139,50 @@ export class VaccinationService {
 
   async list(req: FamilyRequest) {
     const now = new Date();
-    const [baby, plans, subscriptions] = await Promise.all([
+    const [baby, plans, subscriptions, preferences] = await Promise.all([
       this.prisma.baby.findUniqueOrThrow({ where: { id: req.babyId }, select: { birthday: true } }),
       this.plans(this.prisma, req.babyId),
       this.prisma.vaccinationSubscription.findMany({
         where: { accountId: req.accountId, dose: { plan: { babyId: req.babyId } } },
+      }),
+      this.prisma.vaccinationPreference.findMany({
+        where: { accountId: req.accountId, plan: { babyId: req.babyId } },
+        select: { planId: true, enabled: true, week: true, prepare: true, today: true, time: true },
       }),
     ]);
     const birth = dateOnly(baby.birthday);
     return plans.map((plan) => {
       const { next, date, overlap } = schedule(plan, plans, birth, now);
       const program = programOf(plan);
+      const settings = preferences.find((item) => item.planId === plan.id) ?? defaults;
+      const doses = displayProgram(program).map((rule, index) => {
+        const { id, number, administeredAt, appointment } = plan.doses[index];
+        const target = appointment && dateOnly(appointment);
+        const notifications = !target || administeredAt ? [] : leadTimes.map((daysBefore) => {
+          const templateId = this.templateId(daysBefore);
+          const rows = subscriptions.filter((item) => item.doseId === id && item.daysBefore === daysBefore);
+          const sub = rows.find((item) => finalStates.includes(item.status)) ??
+            rows.find((item) => dateOnly(item.targetDate) === target && item.templateId === templateId);
+          const window = reminderWindow(target, daysBefore, settings.time);
+          const enabled = settings[reminderKeys[daysBefore]];
+          let status = sub?.status ?? 'NONE';
+          if (!finalStates.includes(status) && window.end <= now) status = 'EXPIRED';
+          const canSubscribe = req.channel === 'wechat' && !!templateId && !plan.paused && enabled
+            && now < window.start && !['PENDING', 'PAUSED', ...finalStates].includes(status);
+          return { daysBefore, templateId, status, canSubscribe, scheduled: window.local,
+            active: enabled && settings.enabled && !plan.paused && status === 'PENDING' && window.end > now };
+        });
+        return { ...rule, id, number, administeredAt, appointment: target,
+          expired: !!target && target < localDay(now) && !administeredAt,
+          dueToday: target === localDay(now) && !administeredAt, notifications };
+      });
       return {
         id: plan.id, name: plan.name, paused: plan.paused, overlap, source: program.source, version: program.version,
-        completed: plan.doses.filter((dose) => dose.administeredAt).length,
-        doses: displayProgram(program).map((rule, index) => {
-          const { id, number, administeredAt } = plan.doses[index];
-          return { ...rule, id, number, administeredAt };
-        }),
+        completed: plan.doses.filter((dose) => dose.administeredAt).length, doses, settings,
         next: next ? {
           doseId: next.id, number: next.number, date, appointment: Boolean(next.appointment),
           phase: date && !plan.paused ? reminderPhase(date, localDay(now)) : null,
-          notifications: leadTimes.map((daysBefore) => {
-            const templateId = this.templateId(daysBefore);
-            const sub = subscriptions.find((item) => item.doseId === next.id && item.daysBefore === daysBefore
-              && dateOnly(item.targetDate) === date && (item.templateId === templateId || item.status === 'SENT'));
-            const window = date && reminderWindow(date, daysBefore);
-            const status = sub?.status === 'PENDING' && sub.attempts ? 'RETRYING' : sub?.status ?? 'NONE';
-            const elapsed = window && now >= window.end;
-            return {
-              daysBefore, templateId, status: elapsed && ['PENDING', 'RETRYING', 'NONE'].includes(status) ? 'EXPIRED' : status,
-              canSubscribe: req.channel === 'wechat' && Boolean(templateId && window && now < window.end
-                && !plan.paused && !['SENT', 'SENDING', 'PENDING', 'RETRYING'].includes(status)),
-            };
-          }),
+          notifications: doses[next.number - 1].notifications,
         } : null,
       };
     });
@@ -169,16 +221,15 @@ export class VaccinationService {
         },
         select: { id: true },
       });
-      await this.cancelStale(db, req.babyId, birth);
       return plan;
     });
   }
 
   async pause(req: FamilyRequest, id: number, paused: boolean) {
     return this.prisma.$transaction(async (db) => {
-      const birth = await this.lockBaby(db, req.babyId);
+      await this.lockBaby(db, req.babyId);
       if (!(await db.vaccinationPlan.updateMany({ where: { id, babyId: req.babyId }, data: { paused } })).count) missing();
-      await this.cancelStale(db, req.babyId, birth);
+      await this.reschedule(db, id);
       return { id };
     });
   }
@@ -194,11 +245,16 @@ export class VaccinationService {
     return this.prisma.$transaction(async (db) => {
       const birth = await this.lockBaby(db, req.babyId);
       const dose = await this.findDose(db, req, id);
-      if (dose.plan.doses.find((item) => !item.administeredAt)?.id !== id) invalid('只能修改下一剂的预约日期');
-      const previous = dose.plan.doses[dose.number - 2]?.administeredAt;
-      if (date && date < (previous ? localDay(previous) : birth)) invalid('预约日期不能早于上一剂或出生日期');
+      if (dose.administeredAt) invalid('已接种的剂次不可调整预约');
+      if (date && date < birth) invalid('预约日期不能早于出生日期');
+      if (date) for (const other of dose.plan.doses) {
+        const day = other.administeredAt ? localDay(other.administeredAt) : other.appointment && dateOnly(other.appointment);
+        if (day && ((other.number < dose.number && day > date) || (other.number > dose.number && day < date))) {
+          invalid('预约日期须符合各剂次的先后顺序');
+        }
+      }
       await db.vaccinationDose.update({ where: { id }, data: { appointment: date ? new Date(date) : null } });
-      await this.cancelStale(db, req.babyId, birth);
+      await this.reschedule(db, dose.planId);
       return { id };
     });
   }
@@ -208,11 +264,11 @@ export class VaccinationService {
       const birth = await this.lockBaby(db, req.babyId);
       const dose = await this.findDose(db, req, id);
       const administeredAt = value ? new Date(value) : null;
-      const previous = dose.plan.doses[dose.number - 2]?.administeredAt;
-      const following = dose.plan.doses[dose.number]?.administeredAt;
+      const previous = dose.plan.doses.slice(0, dose.number - 1).filter((item) => item.administeredAt).at(-1)?.administeredAt;
+      const following = dose.plan.doses.slice(dose.number).find((item) => item.administeredAt)?.administeredAt;
       if (action === 'create') {
         if (dose.administeredAt && +dose.administeredAt === Number(administeredAt)) return { id };
-        if (dose.plan.doses.find((item) => !item.administeredAt)?.id !== id) invalid('接种进度已更新，请重新选择剂次');
+        if (dose.administeredAt || (!dose.appointment && dose.plan.doses.find((item) => !item.administeredAt)?.id !== id)) invalid('接种进度已更新，请重新选择剂次');
       } else if (!dose.administeredAt) {
         missing();
       }
@@ -234,7 +290,7 @@ export class VaccinationService {
           updatedTime: action === 'edit' ? new Date() : null,
           creatorId: action === 'create' ? membership.creatorId : action === 'remove' ? null : dose.creatorId },
       });
-      await this.cancelStale(db, req.babyId, birth);
+      await this.reschedule(db, dose.planId);
       return { id };
     });
   }
@@ -243,31 +299,28 @@ export class VaccinationService {
     const { daysBefore, templateId, targetDate } = dto;
     if (req.channel !== 'wechat' || templateId !== this.templateId(daysBefore)) invalid('请在小程序重新开启提醒');
     return this.prisma.$transaction(async (db) => {
-      const birth = await this.lockBaby(db, req.babyId);
-      const now = new Date();
-      const current = await this.currentReminder(db, req.babyId, birth, id, now);
-      const { start, end } = reminderWindow(targetDate, daysBefore);
-      if (!current || current.date !== targetDate || now >= end) invalid('接种计划已更新，请重新选择提醒');
-      const key = { doseId: id, accountId: req.accountId, daysBefore, targetDate: new Date(targetDate) };
-      const existing = await db.vaccinationSubscription.findUnique({
-        where: { doseId_accountId_daysBefore_targetDate: key },
+      await this.lockBaby(db, req.babyId);
+      const dose = await this.findDose(db, req, id);
+      const owner = { planId: dose.planId, accountId: req.accountId };
+      const prefs = await db.vaccinationPreference.findUnique({ where: { planId_accountId: owner } }) ?? defaults;
+      const { start } = reminderWindow(targetDate, daysBefore, prefs.time);
+      if (dose.administeredAt || dose.plan.paused || !dose.appointment || dateOnly(dose.appointment) !== targetDate
+        || !prefs[reminderKeys[daysBefore]] || start <= new Date()) invalid('接种计划或提醒时间已更新，请重新选择提醒');
+      const kind = { doseId: id, accountId: req.accountId, daysBefore };
+      const prior = await db.vaccinationSubscription.findFirst({
+        where: { ...kind, status: { in: finalStates } },
       });
+      if (prior) invalid('该提醒已发送或正在确认结果');
+      const key = { ...kind, targetDate: new Date(targetDate) };
       const data = { templateId, status: 'PENDING', attempts: 0, retryAt: start };
-      if (!existing) await db.vaccinationSubscription.create({ data: { ...key, ...data } });
-      else if (['FAILED', 'UNKNOWN', 'CANCELLED', 'EXPIRED'].includes(existing.status)
-        || (existing.status !== 'SENT' && existing.templateId !== templateId)) {
-        await db.vaccinationSubscription.update({ where: { id: existing.id }, data });
-      }
+      await db.vaccinationSubscription.upsert({
+        where: { doseId_accountId_daysBefore_targetDate: key }, create: { ...key, ...data }, update: data,
+      });
+      await db.vaccinationPreference.upsert({
+        where: { planId_accountId: owner }, create: { ...owner, enabled: true }, update: { enabled: true },
+      });
+      if (!prefs.enabled) await this.reschedule(db, dose.planId, req.accountId);
       return { subscribed: true };
     });
-  }
-
-  async currentReminder(db: Prisma.TransactionClient, babyId: string, birth: string, doseId: number, now: Date) {
-    const plans = await this.plans(db, babyId);
-    const plan = plans.find((item) => !item.paused && item.doses.some((dose) => dose.id === doseId));
-    if (!plan) return null;
-    const current = schedule(plan, plans, birth, now);
-    if (current.next?.id !== doseId || !current.date) return null;
-    return { date: current.date, name: plan.name, planId: plan.id, number: current.next.number };
   }
 }

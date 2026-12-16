@@ -1,5 +1,5 @@
 import {
-  VACCINATION_INTERVAL_UNITS, VACCINATION_SUBSCRIPTION_TEXT, vaccinationDoseLabel,
+  VACCINATION_INTERVAL_UNITS, VACCINATION_CHECKLIST, vaccinationDetail, vaccinationDoseLabel,
   type VaccinationInput, type VaccinationInterval, type VaccinationPlan, type VaccinationTemplate,
 } from '@baby-record/shared';
 import { api, babyContext, explain, isCurrentBaby, report, selectBaby } from '../../lib/api';
@@ -10,18 +10,18 @@ const units = ['day', 'week', 'month'] as const;
 const labels = units.map((unit) => VACCINATION_INTERVAL_UNITS[unit]);
 
 function displayPlan(plan: VaccinationPlan) {
+  const detail = vaccinationDetail(plan);
   return {
-    ...plan,
+    ...detail,
     progress: plan.completed + '/' + plan.doses.length,
     state: !plan.next ? '已完成' : plan.completed ? '接种中' : '未开始',
     tone: !plan.next ? 'complete' : plan.completed ? 'started' : '',
-    doses: plan.doses.map((dose) => ({
+    doses: detail.doses.map((dose) => ({
       ...dose, title: vaccinationDoseLabel(dose.number, dose.oral),
       actual: dose.administeredAt ? dateString(new Date(dose.administeredAt)) + ' ' + timeString(dose.administeredAt) : '',
     })),
     next: plan.next && {
       ...plan.next, title: vaccinationDoseLabel(plan.next.number, plan.doses[plan.next.number - 1].oral),
-      notifications: plan.next.notifications.map((note) => ({ ...note, label: VACCINATION_SUBSCRIPTION_TEXT[note.status] })),
     },
   };
 }
@@ -32,7 +32,7 @@ Page({
   data: {
     dark: false, id: 0, babyId: '', babyName: '', target: '', returnToRecord: false, plans: [] as DisplayPlan[],
     visiblePlans: [] as DisplayPlan[], selected: null as DisplayPlan | null, search: '',
-    editor: '', templateKey: '', templates: [] as VaccinationTemplate[], visibleTemplates: [] as VaccinationTemplate[],
+    checklist: VACCINATION_CHECKLIST, appointmentId: 0, appointmentTitle: '', editor: '', templateKey: '', templates: [] as VaccinationTemplate[], visibleTemplates: [] as VaccinationTemplate[],
     templateSearch: '', name: '', count: '1', date: '', intervals: [] as DraftInterval[], labels,
     busy: false, loading: true, error: '', templateError: '',
   },
@@ -51,7 +51,9 @@ Page({
   onHide() { this.version++; clearInterval(this.timer); },
   onUnload() { this.version++; clearInterval(this.timer); },
   async onPullDownRefresh() { try { await this.refresh(true); } finally { wx.stopPullDownRefresh(); } },
-  back() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) }); },
+  back() {
+    if (this.data.selected && !this.data.returnToRecord) return this.all();
+    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) }); },
   async refresh(showLoading = false) {
     if (this.data.busy) return;
     const request = ++this.version;
@@ -86,7 +88,7 @@ Page({
   },
   search(event: WxInput) { this.setData({ search: event.detail.value }); this.showPlans(); },
   detail(event: WxEvent) { this.setData({ id: Number(event.currentTarget.dataset.id) || 0 }); this.showPlans(); },
-  all() { this.setData({ id: 0 }); this.showPlans(); },
+  all() { this.setData({ id: 0, target: ''}); this.showPlans(); },
   field(event: WxInput) { this.setData({ [String(event.currentTarget.dataset.key)]: event.detail.value }); },
   async add() {
     if (!isCurrentBaby(this.data.babyId) || this.data.busy) return;
@@ -122,9 +124,11 @@ Page({
     intervals[index] = { ...intervals[index], [String(key)]: key === 'unitIndex' ? Number(event.detail.value) : event.detail.value };
     this.setData({ intervals });
   },
-  appointment() {
-    const next = this.data.selected?.next;
-    if (next && !this.data.busy) this.setData({ editor: 'appointment', date: next.appointment ? next.date ?? '' : '' });
+  appointment(event: WxEvent) {
+    const dose = this.data.selected?.doses.find((item) => item.id === Number(event.currentTarget.dataset.id));
+    if (dose && !dose.administeredAt && !this.data.busy) this.setData({
+      editor: 'appointment', appointmentId: dose.id, appointmentTitle: dose.title + '预约', date: dose.appointment || '',
+    });
   },
   clearDate() { if (!this.data.busy) this.setData({ date: '' }); },
   cancel() {
@@ -135,8 +139,10 @@ Page({
   async save() {
     const { editor, templateKey, name, count, date, intervals, selected, babyId } = this.data;
     if (this.data.busy || !isCurrentBaby(babyId) || !editor) return;
-    if (editor === 'appointment' && selected?.next) {
-      return this.mutate('/vaccinations/doses/' + selected.next.doseId + '/appointment', 'PATCH', { date: date || null });
+    if (editor === 'appointment') {
+      const dose = selected?.doses.find((item) => item.id === this.data.appointmentId);
+      if (!dose || dose.administeredAt) return report(new Error('接种状态已改变，请重新选择针次'));
+      return this.mutate('/vaccinations/doses/' + dose.id + '/appointment', 'PATCH', { date: date || null });
     }
     if (!templateKey) return report(new Error('请选择疫苗'));
     const doseCount = Number(count);
@@ -181,35 +187,62 @@ Page({
   },
   async undo() {
     const { selected, babyId } = this.data;
-    const dose = selected?.doses[(selected?.completed ?? 0) - 1];
+    const dose = selected?.doses.find((item) => item.id === selected.lastRecorded);
     if (!dose || this.data.busy || !await confirm('撤销接种记录', '撤销最近一剂后，进度和提醒会重新计算。') || !isCurrentBaby(babyId)) return;
     await this.mutate('/vaccinations/doses/' + dose.id, 'DELETE');
   },
-  record() {
-    if (this.data.selected) wx.navigateTo({ url: '/pages/record/index?kind=vaccination&plan=' + this.data.selected.id });
+  record(event: WxEvent) {
+    if (this.data.selected) wx.navigateTo({ url: '/pages/record/index?kind=vaccination&plan=' + this.data.selected.id
+      + '&pending=' + Number(event.currentTarget.dataset.id) });
   },
   editRecord(event: WxEvent) {
     wx.navigateTo({ url: '/pages/record/index?kind=vaccination&id=' + Number(event.currentTarget.dataset.id) });
   },
-  async subscribe(event: WxEvent) {
-    const { selected, babyId, busy } = this.data;
-    const next = selected?.next;
-    const reminder = next?.notifications.find((note) => note.daysBefore === Number(event.currentTarget.dataset.days));
-    if (!next?.date || !reminder?.canSubscribe || !reminder.templateId || busy || !isCurrentBaby(babyId)) return;
-    const templateId = reminder.templateId;
+  changeSetting(event: WxEvent<{ value: boolean | string }>) {
+    const { selected, busy } = this.data;
+    if (!selected?.remaining || busy) return;
+    const key = String(event.currentTarget.dataset.key);
+    const value = event.detail.value;
+    if (key === 'enabled' && value && selected.options.some((option) => option.pending)
+      && !selected.doses.some((dose) => dose.notifications?.some((note) => note.status === 'PAUSED'))) {
+      return this.authorize(selected.options);
+    }
+    return this.mutate('/vaccinations/' + selected.id + '/reminders', 'PATCH', { [key]: value });
+  },
+  subscribe(event: WxEvent) {
+    const { selected } = this.data;
+    if (selected?.active) return this.authorize(selected.options.filter((item) => item.key === event.currentTarget.dataset.key));
+  },
+  async authorize(options: DisplayPlan['options']) {
+    const { babyId, busy } = this.data;
+    if (busy || !isCurrentBaby(babyId)) return;
+    const ids: string[] = [];
+    const grants = options.flatMap(({ pending }) => {
+      if (!pending?.templateId || !pending.targetDate || ids.includes(pending.templateId)) return [];
+      ids.push(pending.templateId);
+      return [{ ...pending, templateId: pending.templateId }];
+    });
+    if (!ids.length) return;
+    this.setData({ busy: true });
     try {
-      const accepted = await new Promise<boolean>((resolve, reject) => {
+      const result = await new Promise<Record<string, string>>((resolve, reject) => {
         if (!wx.requestSubscribeMessage) return reject(new Error('请更新微信以授权订阅'));
         wx.requestSubscribeMessage({
-          tmplIds: [templateId],
-          success: (result) => resolve(result[templateId] === 'accept'),
+          tmplIds: ids, success: resolve,
           fail: () => reject(new Error('微信订阅未开启，请检查小程序通知设置')),
         });
       });
-      if (!accepted) return report(new Error('未授权微信消息，仍可在首页查看提醒'));
-      if (!isCurrentBaby(babyId)) return;
-      await this.mutate('/vaccinations/doses/' + next.doseId + '/subscribe', 'POST',
-        { daysBefore: reminder.daysBefore, templateId, targetDate: next.date });
+      const accepted = grants.filter((grant) => result[grant.templateId] === 'accept');
+      for (const { doseId, daysBefore, templateId, targetDate } of accepted) {
+        if (!isCurrentBaby(babyId)) return;
+        await api('/vaccinations/doses/' + doseId + '/subscribe', 'POST', { daysBefore, templateId, targetDate }, babyId);
+      }
+      if (!accepted.length) return report(new Error('未授权微信消息，仍可在首页查看提醒'));
+      wx.showToast({ title: accepted.length === grants.length ? '已授权提醒' : '部分提醒已授权', icon: 'none' });
     } catch (error) { report(error); }
+    finally {
+      this.setData({ busy: false });
+      if (isCurrentBaby(babyId)) await this.refresh();
+    }
   },
 });

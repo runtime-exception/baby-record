@@ -105,10 +105,14 @@ export function estimate(rule: DoseRule, birth: string, actual: Date[], today: s
   return target;
 }
 
-export function reminderWindow(target: string, daysBefore: 7 | 3) {
-  const start = new Date(addDate(target, day(-daysBefore)) + 'T09:00:00');
-  const end = new Date(addDate(target, day(daysBefore === 7 ? -3 : 0)) + 'T00:00:00');
-  return { start, end };
+export type LeadTime = 7 | 3 | 0;
+export const reminderKeys = { 7: 'week', 3: 'prepare', 0: 'today' } as const;
+
+export function reminderWindow(target: string, daysBefore: LeadTime, time = '08:00') {
+  const date = addDate(target, day(-daysBefore));
+  const clock = daysBefore === 0 ? time : '09:00';
+  const start = new Date(date + 'T' + clock + ':00');
+  return { start, end: new Date(+start + 60_000), local: date + ' ' + clock };
 }
 
 export function reminderPhase(target: string, today: string) {

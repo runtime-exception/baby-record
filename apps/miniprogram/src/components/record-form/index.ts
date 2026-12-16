@@ -49,6 +49,7 @@ Component({
   properties: {
     entry: { type: String, value: 'feeding' },
     recordId: { type: Number, value: 0 },
+    pendingId: { type: Number, value: 0 },
     planId: { type: Number, value: 0 },
     embedded: { type: Boolean, value: false },
   },
@@ -187,6 +188,14 @@ Component({
         const actual = new Date(dose.administeredAt);
         this.setData({ babyId: baby.id, vaccinations: [plan], date: dateString(actual), time: timeString(actual),
           vaccineIndex: 0, vaccineDose: dose.id, vaccineDoseLabel: vaccinationDoseLabel(dose.number, dose.oral), ready: true });
+        return;
+      }
+      if (this.data.pendingId) {
+        const plan = plans.find((item) => item.id === planId);
+        const dose = plan?.doses.find((item) => item.id === this.data.pendingId);
+        if (!plan || !dose?.appointment || dose.administeredAt) throw new Error('预约状态已改变，请返回后重新选择');
+        this.setData({ babyId: baby.id, vaccinations: [plan], vaccineIndex: 0, vaccineDose: dose.id,
+          vaccineDoseLabel: vaccinationDoseLabel(dose.number, dose.oral), ready: true });
         return;
       }
       const vaccinations = plans.filter((plan) => plan.next);

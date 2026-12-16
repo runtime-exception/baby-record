@@ -153,7 +153,13 @@ test('vaccination management records the next dose and shows completion', async 
   await page.goto('/profile/vaccinations');
   await expect(page.getByText('3/4', { exact: false })).toHaveClass(/text-\[#8a5d00\]/);
   await page.getByRole('link', { name: new RegExp(name) }).click();
-  await expect(page.getByText('第 4 针 · 未接种')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
+  await expect(page.getByRole('switch')).toHaveCount(4);
+  const fourth = page.getByRole('article').filter({ hasText: '第 4 针' });
+  await expect(fourth.getByText('未预约')).toBeVisible();
+  await fourth.getByRole('button', { name: '设置预约' }).click();
+  await expect(page.getByRole('dialog')).toContainText('第 4 针预约');
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
   await page.goto('/record');
   await page.getByRole('button', { name: '添加记录' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '疫苗接种' }).click();
@@ -163,4 +169,40 @@ test('vaccination management records the next dose and shows completion', async 
   await expect(page.getByText(name + ' · 第 4 针')).toBeVisible();
   await page.goto('/profile/vaccinations');
   await expect(page.getByText('4/4', { exact: false })).toHaveClass(/text-ios-green/);
+});
+
+test('vaccination appointments and pending records stay on the chosen dose', async ({ page }) => {
+  await mockSession(page);
+  const settings = { enabled: true, week: false, prepare: true, today: true, time: '08:00' };
+  const doses = [1, 2].map((number) => ({
+    id: number + 90, number, administeredAt: null, label: '', interval: '', appointment: '', notifications: [],
+  }));
+  await page.route('**/api/v1/vaccinations', route => route.fulfill(response([{
+    id: 8, name: '双剂疫苗', completed: 0, settings, doses, next: { doseId: 91, number: 1 },
+  }])));
+  await page.route('**/api/v1/vaccinations/8/reminders', route => {
+    Object.assign(settings, route.request().postDataJSON());
+    return route.fulfill(response({ id: 8 }));
+  });
+  await page.route('**/api/v1/vaccinations/doses/92/appointment', route => {
+    doses[1].appointment = route.request().postDataJSON().date;
+    return route.fulfill(response({ id: 92 }));
+  });
+  await page.goto('/profile/vaccinations?id=8');
+  const master = page.getByRole('switch', { name: '微信接种提醒' });
+  const week = page.getByRole('switch', { name: '预约前 7 天提醒' });
+  await master.click();
+  await expect(week).toBeDisabled();
+  await master.click();
+  await expect(week).toBeEnabled();
+  await expect(week).not.toBeChecked();
+  const second = page.getByRole('article').nth(1);
+  await second.getByText('设置预约').click();
+  const sheet = page.getByRole('dialog');
+  await sheet.locator('input[type=date]').fill('2030-06-01');
+  await sheet.getByText('保存').click();
+  await expect(second).toContainText('2030-06-01');
+  await expect(page.getByRole('article').first()).toContainText('未预约');
+  await second.getByText('记录接种').click();
+  await expect(page.getByText('本次记录 第 2 针，共 2 剂')).toBeVisible();
 });
