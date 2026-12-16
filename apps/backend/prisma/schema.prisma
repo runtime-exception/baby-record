@@ -387,6 +387,7 @@ model Account {
   appId        String           @map("app_id")
   openId       String           @map("open_id")
   vaccinationSubscriptions VaccinationSubscription[]
+  vaccinationPreferences VaccinationPreference[]
   expirySubscriptions ExpirySubscription[]
   memberships  BabyMember[]
   sessions     AccountSession[]
@@ -535,6 +536,7 @@ model VaccinationPlan {
   paused      Boolean          @default(false)
   baby        Baby             @relation(fields: [babyId], references: [id], onDelete: Cascade)
   doses       VaccinationDose[]
+  preferences VaccinationPreference[]
 
   @@unique([babyId, planKey])
   @@map("vaccination_plan")
@@ -574,4 +576,19 @@ model VaccinationSubscription {
   @@unique([doseId, accountId, daysBefore, targetDate])
   @@index([status, retryAt])
   @@map("vaccination_subscription")
+}
+
+model VaccinationPreference {
+  planId    Int             @map("plan_id")
+  accountId Int             @map("account_id")
+  enabled   Boolean         @default(false)
+  week      Boolean         @default(true)
+  prepare   Boolean         @default(true)
+  today     Boolean         @default(true)
+  time      String          @default("08:00") @db.VarChar(5)
+  plan      VaccinationPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  account   Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([planId, accountId])
+  @@map("vaccination_preference")
 }

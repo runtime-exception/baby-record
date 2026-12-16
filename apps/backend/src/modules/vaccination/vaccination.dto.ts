@@ -30,7 +30,15 @@ export class AdministerVaccinationDto {
 }
 
 export class VaccinationSubscribeDto {
-  @IsIn([7, 3]) daysBefore!: 7 | 3;
+  @IsIn([7, 3, 0]) daysBefore!: 7 | 3 | 0;
   @IsISO8601({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) targetDate!: string;
   @IsString() @Matches(/\S/) @MaxLength(200) templateId!: string;
+}
+
+export class VaccinationPreferenceDto {
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() enabled?: boolean;
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() week?: boolean;
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() prepare?: boolean;
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() today?: boolean;
+  @ValidateIf((_, value) => value !== undefined) @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) time?: string;
 }

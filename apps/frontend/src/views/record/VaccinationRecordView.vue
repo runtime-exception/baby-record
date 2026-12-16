@@ -14,6 +14,7 @@ const baby = useBabyStore();
 const feedback = useAppFeedback();
 const plans = ref<VaccinationPlan[]>([]);
 const planId = ref(Number(route.query.plan) || 0);
+const pendingId = Number(route.query.pending) || 0;
 const editId = Number(route.query.dose) || 0;
 const initialTime = Number(route.query.time);
 const time = ref<number | null>(initialTime > 0 && initialTime <= Date.now() ? initialTime : Date.now());
@@ -23,7 +24,7 @@ const failed = ref(false);
 let revision = 0;
 const available = computed(() => plans.value.filter((plan) => plan.next));
 const selected = computed(() => plans.value.find((plan) => plan.id === planId.value));
-const dose = computed(() => selected.value?.doses.find((item) => item.id === (editId || selected.value?.next?.doseId)));
+const dose = computed(() => selected.value?.doses.find((item) => item.id === (editId || pendingId || selected.value?.next?.doseId) && (!pendingId || (!!item.appointment && !item.administeredAt))));
 
 async function load() {
   const request = ++revision;
@@ -71,9 +72,10 @@ async function save() {
       <DateTimePicker v-model="time" class="mt-2 w-full" />
     </fieldset>
     <section class="space-y-3 rounded-3xl bg-ios-card p-4 shadow-card">
-      <label v-if="!editId" for="vaccination-plan" class="text-sm font-semibold">选择疫苗</label>
+      <label v-if="!editId && !pendingId" for="vaccination-plan" class="text-sm font-semibold">选择疫苗</label>
       <p v-if="loading" class="text-sm text-ios-secondary">加载中…</p>
       <button v-else-if="failed" type="button" class="text-sm text-ios-blue" @click="load">加载失败，点击重试</button>
+      <p v-else-if="pendingId" class="text-sm">{{ dose ? selected?.name : '预约状态已改变，请返回后重新选择' }}</p>
       <p v-else-if="editId" class="text-sm">{{ selected?.name ?? '该接种记录已移除' }}</p>
       <select v-else-if="available.length" id="vaccination-plan" v-model.number="planId" :disabled="busy" class="block w-full rounded-xl bg-ios-fill p-3">
         <option :value="0" disabled>请选择疫苗</option>

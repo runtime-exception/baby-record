@@ -7,42 +7,77 @@
   <button wx:if="{{error}}" class="error" bindtap="retry">{{error}} · 点击重试</button>
   <view wx:elif="{{loading}}" class="empty">加载中…</view>
   <block wx:elif="{{selected}}">
-    <button class="textAction" bindtap="all">查看全部疫苗</button>
     <view class="panel vaccinePanel">
-      <view class="row">
-        <view class="progress {{selected.tone}}">{{selected.progress}} · {{selected.state}}</view>
-        <button wx:if="{{selected.next}}" class="textAction" disabled="{{busy}}" bindtap="pause">{{selected.paused ? '恢复提醒' : '暂停提醒'}}</button>
+      <view class="blockTitle">接种进度</view>
+      <view class="row totals">
+        <view><text class="doneCount">{{selected.completed}}</text> / {{selected.doses.length}} {{selected.unit}}</view>
+        <text class="{{selected.completed ? 'green' : 'muted'}}">{{selected.state}}</text>
       </view>
-      <view wx:if="{{selected.overlap && selected.next}}" class="muted">与已添加的疫苗存在成分重叠。请按门诊安排填写预约日，并暂停重复计划的提醒。</view>
-      <block wx:if="{{selected.next}}">
-        <view>{{selected.next.date ? (selected.next.appointment ? '门诊预约日 ' : '预计日期 ') + selected.next.date : selected.version ? '请按门诊安排填写日期' : '待填写日期'}}</view>
-        <view wx:if="{{selected.paused}}" class="muted">提醒已暂停</view>
-        <view class="row">
-          <button class="textAction" bindtap="appointment" disabled="{{busy}}">填写或更改预约日</button>
-          <button class="textAction" bindtap="record">记录接种</button>
+      <view class="track" aria-label="接种进度 {{selected.progress}}"><view style="width: {{selected.percent}}%"></view></view>
+      <view class="row muted"><text>已接种 {{selected.completed}} {{selected.unit}}</text><text>剩余 {{selected.remaining}} {{selected.unit}}</text></view>
+    </view>
+    <view class="panel vaccinePanel">
+      <view class="row blockTitle">提醒设置<view class="bell" aria-hidden="true"></view></view>
+      <block wx:if="{{selected.remaining}}">
+        <view class="row setting master">
+          <text>微信接种提醒</text>
+          <switch color="#07c160" aria-label="微信接种提醒" data-key="enabled" checked="{{selected.active}}" disabled="{{busy || selected.paused}}" bindchange="changeSetting" />
         </view>
-        <block wx:if="{{selected.next.date && !selected.paused}}">
-          <view wx:for="{{selected.next.notifications}}" wx:key="daysBefore" class="row vaccinationSubscription">
-            <view class="muted">前 {{item.daysBefore}} 天微信提醒 · {{item.templateId ? item.label : '待配置'}}</view>
-            <button wx:if="{{item.canSubscribe}}" class="textAction" disabled="{{busy}}" data-days="{{item.daysBefore}}" bindtap="subscribe">订阅</button>
+        <view wx:for="{{selected.options}}" wx:key="key" class="setting">
+          <view class="row">
+            <view>{{item.label}}
+              <picker wx:if="{{item.key === 'today'}}" class="clockPicker" mode="time" data-key="time" value="{{selected.settings.time}}" disabled="{{busy || !selected.active || !item.checked}}" bindchange="changeSetting">当天 {{selected.settings.time}} ›</picker>
+            </view>
+            <switch color="#07c160" aria-label="{{item.label}}" data-key="{{item.key}}" checked="{{item.checked}}" disabled="{{busy || !selected.active}}" bindchange="changeSetting" />
           </view>
-        </block>
-      </block>
-    </view>
-    <view class="panel configList">
-      <view wx:for="{{selected.doses}}" wx:key="id" class="configItem vaccineDose">
-        <view class="row">
-          <view>{{item.title}} · {{item.actual ? '已接种' : '未接种'}}</view>
-          <button wx:if="{{item.actual}}" class="textAction" data-id="{{item.id}}" bindtap="editRecord">更正时间</button>
+          <view wx:if="{{selected.active && item.description}}" class="row muted grant">
+            <text>{{item.description}}</text>
+            <button wx:if="{{item.pending}}" class="textAction" data-key="{{item.key}}" disabled="{{busy}}" bindtap="subscribe">授权提醒</button>
+          </view>
         </view>
-        <view wx:if="{{item.actual}}">{{item.actual}}</view>
-        <view wx:if="{{item.label}}" class="muted">{{item.label}}{{item.interval ? ' · ' + item.interval : ''}}</view>
+      </block>
+      <view class="reminderBox">
+        <block wx:if="{{selected.upcoming}}">
+          <view class="muted">下次提醒</view>
+          <view class="reminderTime">{{selected.upcoming.scheduled}}</view>
+          <view class="muted">{{selected.name}} · {{selected.upcoming.title}}</view>
+        </block>
+        <view wx:else class="muted">{{selected.summary}}</view>
+        <button wx:if="{{selected.remaining && (selected.paused || selected.overlap)}}" class="textAction" disabled="{{busy}}" bindtap="pause">{{selected.paused ? '恢复家庭计划' : '暂停重复计划'}}</button>
       </view>
     </view>
-    <view class="row">
-      <text wx:if="{{selected.version}}" class="muted">程序来源 · {{selected.version}}</text>
-      <button wx:if="{{selected.completed}}" class="textAction undo" disabled="{{busy}}" bindtap="undo">撤销最近一剂</button>
+    <view class="panel vaccinePanel">
+      <view class="blockTitle">接种记录</view>
+      <view wx:if="{{selected.overlap && selected.remaining}}" class="muted section">疫苗成分有重叠，请按门诊安排预约。</view>
+      <view wx:for="{{selected.doses}}" wx:key="id" class="vaccineDose">
+        <view class="row doseHeading">
+          <view class="doseTitle"><view class="marker {{item.actual ? 'checked' : item.expired ? 'late' : item.appointment ? 'booked' : ''}}"></view>{{item.title}}</view>
+          <text class="doseState {{item.actual ? 'green' : item.expired ? 'late' : item.appointment ? 'booked' : 'muted'}}">{{item.state}}</text>
+        </view>
+        <view class="doseBody">
+          <view wx:if="{{item.label}}" class="muted">推荐接种年龄　{{item.label}}</view>
+          <view wx:if="{{item.interval}}" class="muted">{{item.interval}}</view>
+          <view wx:if="{{item.actual}}">接种时间　{{item.actual}}</view>
+          <view wx:elif="{{item.appointment}}">{{item.expired ? '原预约日期' : '预约日期'}}　{{item.appointment}}{{item.expired ? ' · 未接种' : ''}}</view>
+          <view wx:elif="{{item.estimate}}" class="muted">预计日期　{{item.estimate}}</view>
+        </view>
+        <view wx:if="{{item.dueToday}}" class="reminderBox">
+          <view class="blockTitle">出门前请检查随身物品</view>
+          <label wx:for="{{checklist}}" wx:for-item="document" wx:key="*this" class="document"><checkbox color="#159763" />{{document}}</label>
+        </view>
+        <view class="doseActions">
+          <block wx:if="{{item.actual}}">
+            <button wx:if="{{selected.lastRecorded === item.id}}" class="textAction undo" disabled="{{busy}}" bindtap="undo">撤销记录</button>
+            <button class="textAction" data-id="{{item.id}}" bindtap="editRecord">修改记录</button>
+          </block>
+          <block wx:else>
+            <button class="textAction" data-id="{{item.id}}" bindtap="appointment" disabled="{{busy}}">{{item.action}}</button>
+            <button wx:if="{{item.appointment}}" class="primary" data-id="{{item.id}}" bindtap="record">记录接种</button>
+          </block>
+        </view>
+      </view>
     </view>
+    <view wx:if="{{selected.version}}" class="center muted section">接种程序来源 · {{selected.version}}</view>
   </block>
   <block wx:else>
     <view class="row configSearch"><input value="{{search}}" placeholder="搜索疫苗" bindinput="search" /></view>
@@ -52,7 +87,7 @@
         <text class="configIcon" aria-hidden="true">💉</text>
         <view class="configName">
           <view>{{item.name}}</view>
-          <view wx:if="{{item.next}}" class="muted">{{item.next.date ? item.next.title + ' · ' + item.next.date : '待填写日期'}}{{item.paused ? ' · 提醒已暂停' : ''}}</view>
+          <view wx:if="{{item.next}}" class="muted">{{item.next.date ? item.next.title + (item.next.appointment ? ' · 预约 ' : ' · 预计 ') + item.next.date : '待填写日期'}}{{item.paused ? ' · 提醒已暂停' : ''}}</view>
         </view>
         <view class="progress {{item.tone}}">{{item.progress}}<view class="progressLabel">{{item.state}}</view></view>
       </view>
@@ -64,9 +99,9 @@
 </view>
 <view wx:if="{{editor}}" class="managementOverlay">
   <view class="managementBackdrop"></view>
-  <view class="managementDialog" aria-role="dialog" aria-label="{{editor === 'add' ? '添加疫苗' : '门诊预约日'}}">
+  <view class="managementDialog" aria-role="dialog" aria-label="{{editor === 'add' ? '添加疫苗' : appointmentTitle}}">
     <view class="row managementHeading">
-      <view class="title">{{editor === 'add' ? '添加疫苗' : '门诊预约日'}}</view>
+      <view class="title">{{editor === 'add' ? '添加疫苗' : appointmentTitle}}</view>
       <text class="muted">{{babyName}}</text>
     </view>
     <scroll-view scroll-y class="managementBody vaccineEditor configEditor">

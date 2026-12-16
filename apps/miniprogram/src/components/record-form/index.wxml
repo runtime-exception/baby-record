@@ -42,7 +42,7 @@
   <block wx:if="{{ready}}">
     <view wx:if="{{kind === 'vaccination'}}" class="panel formPanel">
       <view class="formLabel">{{recordId ? '疫苗' : '选择疫苗'}}</view>
-      <view wx:if="{{recordId}}">{{vaccinations[0].name}}</view>
+      <view wx:if="{{recordId || pendingId}}">{{vaccinations[0].name}}</view>
       <picker wx:elif="{{vaccinations.length}}" range="{{vaccinations}}" range-key="name" value="{{vaccineIndex < 0 ? 0 : vaccineIndex}}" disabled="{{busy}}" bindchange="chooseVaccine">
         {{vaccineIndex < 0 ? '请选择疫苗' : vaccinations[vaccineIndex].name}} ⌄
       </picker>

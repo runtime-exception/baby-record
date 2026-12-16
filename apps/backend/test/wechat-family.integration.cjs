@@ -18,6 +18,7 @@ const server = spawn(process.execPath, ['--require', './test/wechat-fixture.cjs'
     DATABASE_URL: connection, DATABASE_HOST: '127.0.0.1', DATABASE_NAME: 'postgres', DATABASE_USERNAME: 'test',
     DATABASE_PASSWORD: 'test', BABY_RECORD_COOKIE_SECURE: 'false', WECHAT_APP_ID: 'fixture-app', WECHAT_APP_SECRET: 'fixture-secret',
     WECHAT_VACCINATION_7D_TEMPLATE_ID: 'fixture-vaccination-7', WECHAT_VACCINATION_3D_TEMPLATE_ID: 'fixture-vaccination-3',
+    WECHAT_VACCINATION_0D_TEMPLATE_ID: 'fixture-vaccination-0',
     WECHAT_EXPIRY_TEMPLATE_ID: 'fixture-expiry', WECHAT_EXPIRY_NAME_KEY: 'thing3', WECHAT_EXPIRY_TIME_KEY: 'time7', WECHAT_ENV_VERSION: 'trial' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });

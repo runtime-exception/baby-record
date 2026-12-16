@@ -11,7 +11,7 @@ import { vaccinationApi } from '@/api/vaccinations';
 import { useBabyStore } from '@/stores/baby';
 import { fmtDate, fmtTime } from '@/utils/format';
 import {
-  VACCINATION_INTERVAL_UNITS, VACCINATION_SUBSCRIPTION_TEXT, vaccinationDoseLabel,
+  VACCINATION_INTERVAL_UNITS, VACCINATION_CHECKLIST, vaccinationDetail, type VaccinationSettings, vaccinationDoseLabel,
   type VaccinationInterval, type VaccinationPlan, type VaccinationTemplate,
 } from '@baby-record/shared';
 
@@ -35,7 +35,21 @@ const loading = ref(false);
 const error = ref(false);
 let revision = 0;
 
-const selected = computed(() => plans.value.find((plan) => plan.id === Number(route.query.id)));
+const selected = computed(() => {
+  const plan = plans.value.find((item) => item.id === Number(route.query.id));
+  return plan && vaccinationDetail(plan);
+});
+const appointmentId = ref(0);
+const appointment = computed(() => selected.value?.doses.find((dose) => dose.id === appointmentId.value));
+
+async function changeSetting(key: keyof VaccinationSettings, value: boolean | string) {
+  const plan = selected.value;
+  if (busy.value || !plan?.remaining || value === '') return;
+  busy.value = true;
+  try { await vaccinationApi.preferences(plan.id, { [key]: value }); await load(); }
+  catch { await load(); }
+  finally { busy.value = false; }
+}
 const matching = computed(() => plans.value.filter((plan) => plan.name.includes(query.value.trim())));
 const templateMatches = computed(() => templates.value.filter((plan) => plan.name.includes(templateQuery.value.trim())));
 const intervalCount = computed(() => Number.isInteger(count.value) ? Math.max(0, Math.min(19, count.value - 1)) : 0);
@@ -91,14 +105,16 @@ function closeEditor() {
 async function save() {
   if (busy.value) return;
   const scope = baby.currentBaby?.id;
-  const appointment = editing.value === 'appointment' ? selected.value?.next : undefined;
-  if (!appointment && templateKey.value === 'custom' && (!name.value.trim() || !Number.isInteger(count.value) || count.value < 1 || count.value > 20)) {
+  if (editing.value === 'appointment' && (!appointment.value || appointment.value.administeredAt)) {
+    return feedback.warning('接种状态已改变，请重新选择针次');
+  }
+  if (editing.value === 'add' && templateKey.value === 'custom' && (!name.value.trim() || !Number.isInteger(count.value) || count.value < 1 || count.value > 20)) {
     return feedback.warning('请输入疫苗名称和 1–20 之间的总剂数');
   }
   busy.value = true;
   try {
-    if (appointment) {
-      await vaccinationApi.appointment(appointment.doseId, date.value || null);
+    if (editing.value === 'appointment' && appointment.value) {
+      await vaccinationApi.appointment(appointment.value.id, date.value || null);
       feedback.success('预约日期已更新');
     } else {
       const { id } = await vaccinationApi.create(templateKey.value !== 'custom' ? { templateKey: templateKey.value } : {
@@ -128,7 +144,7 @@ async function pause(plan: VaccinationPlan) {
 }
 
 async function undo(plan: VaccinationPlan) {
-  const id = plan.doses[plan.completed - 1]?.id;
+  const id = plan.doses.filter((dose) => dose.administeredAt).pop()?.id;
   const scope = baby.currentBaby?.id;
   if (busy.value || !id || !await dialog.confirm({ title: '撤销接种记录', content: '撤销最近一剂后，进度和下一剂提醒将重新计算。' })
     || scope !== baby.currentBaby?.id || busy.value) return;
@@ -148,41 +164,82 @@ async function undo(plan: VaccinationPlan) {
         <button v-else-if="error" class="w-full py-8 text-ios-blue" @click="load">加载失败，点击重试</button>
         <template v-else-if="selected">
           <RouterLink to="/profile/vaccinations" class="text-sm text-ios-blue">查看全部疫苗</RouterLink>
-          <section class="rounded-3xl bg-ios-card p-4 shadow-card">
-            <div class="flex items-center justify-between gap-2">
-              <p class="font-semibold" :class="!selected.next ? 'text-ios-green' : selected.completed ? 'text-[#8a5d00] dark:text-ios-yellow' : 'text-ios-secondary'">
-                {{ selected.completed }}/{{ selected.doses.length }} · {{ !selected.next ? '已完成' : selected.completed ? '接种中' : '未开始' }}
-              </p>
-              <button v-if="selected.next" class="text-sm text-ios-blue" :disabled="busy" @click="pause(selected)">{{ selected.paused ? '恢复提醒' : '暂停提醒' }}</button>
+          <section class="space-y-3 rounded-2xl bg-ios-card p-4 text-sm">
+            <h2 class="font-semibold">接种进度</h2>
+            <div class="flex items-center justify-between">
+              <p class="text-ios-secondary"><strong class="text-2xl font-medium text-emerald-600">{{ selected.completed }}</strong> / {{ selected.doses.length }} {{ selected.unit }}</p>
+              <span :class="selected.completed ? 'text-emerald-600 dark:text-emerald-400' : 'text-ios-secondary'">{{ selected.state }}</span>
             </div>
-            <p v-if="selected.overlap && selected.next" class="mt-2 text-sm text-ios-secondary">与已添加的疫苗存在成分重叠。请按门诊安排填写预约日，并暂停重复计划的提醒。</p>
-            <div v-if="selected.next" class="mt-3 space-y-2 text-sm">
-              <p>{{ selected.next.date ? (selected.next.appointment ? '门诊预约日 ' : '预计日期 ') + selected.next.date : selected.version ? '请按门诊安排填写日期' : '待填写日期' }}</p>
-              <p v-if="selected.paused" class="text-ios-secondary">提醒已暂停</p>
-              <div class="flex flex-wrap gap-4">
-                <button class="text-ios-blue" @click="date = selected.next?.appointment ? selected.next.date ?? '' : ''; editing = 'appointment'">填写或更改预约日</button>
-                <RouterLink class="text-ios-blue" :to="{ name: 'record-vaccination', query: { plan: selected.id, from: selected.id } }">记录接种</RouterLink>
+            <div class="h-2 rounded-full bg-ios-fill" role="progressbar" aria-label="接种进度" :aria-valuenow="selected.completed" :aria-valuemax="selected.doses.length" aria-valuemin="0">
+              <div class="h-full rounded-full bg-emerald-600" :style="{ width: selected.percent + '%' }"></div>
+            </div>
+            <div class="flex justify-between text-xs text-ios-secondary"><span>已接种 {{ selected.completed }} {{ selected.unit }}</span><span>剩余 {{ selected.remaining }} {{ selected.unit }}</span></div>
+          </section>
+          <section class="rounded-2xl bg-ios-card p-4 text-sm">
+            <h2 class="flex items-center justify-between font-semibold">提醒设置
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7Zm4 9a3 3 0 0 0 6 0"/></svg>
+            </h2>
+            <template v-if="selected.remaining">
+              <div class="mb-2 flex items-center justify-between border-b border-ios-separator/60 py-4 font-semibold">
+                微信接种提醒
+                <button role="switch" class="toggle" aria-label="微信接种提醒" :aria-checked="selected.active" :disabled="busy || selected.paused" @click="changeSetting('enabled', !selected.active)"></button>
               </div>
-              <template v-if="selected.next.date && !selected.paused">
-                <p v-for="note in selected.next.notifications" :key="note.daysBefore" class="text-ios-secondary">前 {{ note.daysBefore }} 天微信提醒 · {{ note.templateId ? VACCINATION_SUBSCRIPTION_TEXT[note.status] : '待配置' }}</p>
-                <p v-if="selected.next.notifications.some((note) => note.templateId)" class="text-ios-secondary">可在微信小程序订阅。</p>
+              <div v-for="option in selected.options" :key="option.key" class="flex items-center justify-between gap-3 py-2">
+                <div>
+                  <p>{{ option.label }}</p>
+                  <input v-if="option.key === 'today'" aria-label="当日提醒时间" class="mt-1 text-xs text-ios-secondary" type="time" :value="selected.settings.time" :disabled="busy || !selected.active || !option.checked" @change="changeSetting('time', ($event.target as HTMLInputElement).value)" />
+                  <p v-if="selected.active && option.description" class="mt-1 text-xs text-ios-secondary">{{ option.description }}</p>
+                </div>
+                <button role="switch" class="toggle" :aria-label="option.label" :aria-checked="option.checked" :disabled="busy || !selected.active" @click="changeSetting(option.key, !option.checked)"></button>
+              </div>
+            </template>
+            <div class="mt-3 space-y-1 rounded-xl bg-ios-fill p-3 text-xs text-ios-secondary">
+              <template v-if="selected.upcoming">
+                <p>下次提醒</p>
+                <p class="text-sm font-medium text-ios-label">{{ selected.upcoming.scheduled }}</p>
+                <p>{{ selected.name }} · {{ selected.upcoming.title }}</p>
               </template>
+              <p v-else>{{ selected.summary }}</p>
+              <button v-if="selected.remaining && (selected.paused || selected.overlap)" class="text-ios-blue" :disabled="busy" @click="pause(selected)">{{ selected.paused ? '恢复家庭计划' : '暂停重复计划' }}</button>
             </div>
           </section>
-          <section class="divide-y divide-ios-separator/60 rounded-3xl bg-ios-card px-4 shadow-card">
-            <div v-for="dose in selected.doses" :key="dose.id" class="py-3 text-sm">
-              <div class="flex flex-wrap justify-between gap-2">
-                <span class="font-semibold">{{ vaccinationDoseLabel(dose.number, dose.oral) }} · {{ dose.administeredAt ? '已接种' : '未接种' }}</span>
-                <RouterLink v-if="dose.administeredAt" :to="{ name: 'record-vaccination', query: { dose: dose.id, from: selected.id } }" class="text-ios-blue">更正时间</RouterLink>
-              </div>
-              <p v-if="dose.administeredAt" class="mt-1">{{ fmtDate(dose.administeredAt) }} {{ fmtTime(dose.administeredAt) }}</p>
-              <p v-if="dose.label" class="mt-1 text-ios-secondary">{{ dose.label }}{{ dose.interval ? ' · ' + dose.interval : '' }}</p>
+          <section class="rounded-2xl bg-ios-card px-4 pt-4 text-sm">
+            <h2 class="font-semibold">接种记录</h2>
+            <p v-if="selected.overlap && selected.remaining" class="mt-2 text-ios-secondary">疫苗成分有重叠，请按门诊安排预约。</p>
+            <div class="divide-y divide-ios-separator/60">
+              <article v-for="dose in selected.doses" :key="dose.id" class="py-4">
+                <div class="flex items-center justify-between" :class="dose.administeredAt ? 'text-emerald-600 dark:text-emerald-400' : dose.expired ? 'text-ios-pink' : dose.appointment ? 'text-amber-600 dark:text-amber-400' : 'text-ios-secondary'">
+                  <div class="flex items-center gap-2">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><path v-if="dose.administeredAt" d="m6 10 3 3 5-6"/><path v-else-if="dose.appointment" d="M10 5v5l3 2"/></svg>
+                    <h3 class="font-semibold text-ios-label">{{ dose.title }}</h3>
+                  </div>
+                  <span class="text-xs">{{ dose.state }}</span>
+                </div>
+                <div class="my-2 ml-6 space-y-1.5 text-ios-secondary">
+                  <p v-if="dose.label">推荐接种年龄　{{ dose.label }}</p>
+                  <p v-if="dose.interval">{{ dose.interval }}</p>
+                  <p v-if="dose.administeredAt" class="text-ios-label">接种时间　{{ fmtDate(dose.administeredAt) }} {{ fmtTime(dose.administeredAt) }}</p>
+                  <p v-else-if="dose.appointment" class="text-ios-label">{{ dose.expired ? '原预约日期' : '预约日期' }}　{{ dose.appointment }}{{ dose.expired ? ' · 未接种' : '' }}</p>
+                  <p v-else-if="dose.estimate">预计日期　{{ dose.estimate }}</p>
+                </div>
+                <div v-if="dose.dueToday" class="mb-3 space-y-2 rounded-xl bg-ios-fill p-3">
+                  <h4 class="font-semibold">出门前请检查随身物品</h4>
+                  <label v-for="item in VACCINATION_CHECKLIST" :key="item" class="flex items-center gap-2 text-xs"><input type="checkbox" />{{ item }}</label>
+                </div>
+                <div class="flex flex-wrap items-center justify-end gap-4 text-ios-blue">
+                  <template v-if="dose.administeredAt">
+                    <button v-if="selected.lastRecorded === dose.id" class="text-ios-pink" :disabled="busy" @click="undo(selected)">撤销记录</button>
+                    <RouterLink :to="{ name: 'record-vaccination', query: { dose: dose.id, from: selected.id } }">修改记录</RouterLink>
+                  </template>
+                  <template v-else>
+                    <button :disabled="busy" @click="appointmentId = dose.id; date = dose.appointment || ''; editing = 'appointment'">{{ dose.action }}</button>
+                    <RouterLink v-if="dose.appointment" class="rounded-lg bg-ios-blue px-3 py-2 text-white" :to="{ name: 'record-vaccination', query: { plan: selected.id, pending: dose.id, from: selected.id } }">记录接种</RouterLink>
+                  </template>
+                </div>
+              </article>
             </div>
           </section>
-          <div class="flex flex-wrap justify-between gap-3 px-1 text-sm">
-            <a v-if="selected.source" :href="selected.source" target="_blank" rel="noopener noreferrer" class="text-ios-blue">程序来源 · {{ selected.version }}</a>
-            <button v-if="selected.completed" class="text-ios-pink" :disabled="busy" @click="undo(selected)">撤销最近一剂</button>
-          </div>
+          <a v-if="selected.source" :href="selected.source" target="_blank" rel="noopener noreferrer" class="block text-center text-xs text-ios-secondary">接种程序来源 · {{ selected.version }}</a>
         </template>
         <template v-else>
           <input v-model="query" type="search" placeholder="搜索疫苗" aria-label="搜索疫苗" class="w-full rounded-2xl bg-ios-card p-3" />
@@ -190,7 +247,7 @@ async function undo(plan: VaccinationPlan) {
             <RouterLink v-for="plan in matching" :key="plan.id" :to="{ query: { id: plan.id } }" class="flex items-center justify-between gap-3 px-4 py-4">
               <div>
                 <p class="text-sm font-semibold">{{ plan.name }}</p>
-                <p v-if="plan.next" class="mt-1 text-xs text-ios-secondary">{{ plan.next.date ? vaccinationDoseLabel(plan.next.number, plan.doses[plan.next.number - 1].oral) + ' · ' + plan.next.date : '待填写日期' }}{{ plan.paused ? ' · 提醒已暂停' : '' }}</p>
+                <p v-if="plan.next" class="mt-1 text-xs text-ios-secondary">{{ plan.next.date ? vaccinationDoseLabel(plan.next.number, plan.doses[plan.next.number - 1].oral) + (plan.next.appointment ? ' · 预约 ' : ' · 预计 ') + plan.next.date : '待填写日期' }}{{ plan.paused ? ' · 提醒已暂停' : '' }}</p>
               </div>
               <span class="shrink-0 font-semibold" :class="!plan.next ? 'text-ios-green' : plan.completed ? 'text-[#8a5d00] dark:text-ios-yellow' : 'text-ios-secondary'">
                 {{ plan.completed }}/{{ plan.doses.length }}
@@ -202,7 +259,7 @@ async function undo(plan: VaccinationPlan) {
         </template>
       </main>
       <BottomAddBar v-if="!selected" label="添加疫苗" :disabled="busy || loading" @add="openAdd" />
-      <ManagementEditor :open="!!editing" :title="editing === 'add' ? '添加疫苗' : '门诊预约日'" :busy="busy" :save-disabled="editing === 'add' && !templateKey" @cancel="closeEditor" @save="save">
+      <ManagementEditor :open="!!editing" :title="editing === 'add' ? '添加疫苗' : (appointment?.title ?? '') + '预约'" :busy="busy" :save-disabled="editing === 'add' && !templateKey" @cancel="closeEditor" @save="save">
         <template v-if="editing === 'add'">
           <div class="flex gap-3">
             <button type="button" class="rounded-xl bg-ios-fill p-2 text-sm" :aria-pressed="templateKey !== 'custom'" @click="templateKey = ''">常见疫苗</button>
@@ -240,3 +297,11 @@ async function undo(plan: VaccinationPlan) {
     </div>
   </AppPullToRefresh>
 </template>
+
+<style scoped>
+.toggle { width: 44px; height: 26px; border-radius: 99px; background: #8e8e9366; padding: 3px; flex: none; }
+.toggle::after { content: ''; display: block; background: white; border-radius: 50%; width: 20px; height: 20px; box-shadow: 0 1px 4px #0002; }
+.toggle[aria-checked="true"] { background: #07c160; }
+.toggle[aria-checked="true"]::after { transform: translateX(18px); }
+.toggle:disabled { opacity: .5; }
+</style>

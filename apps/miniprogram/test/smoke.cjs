@@ -1033,3 +1033,54 @@ test('vaccination creation retains the chosen time and submits the selected plan
   assert.deepEqual(writes, [{ url: '/vaccinations/doses/19', method: 'POST', scope: babyId,
     data: { administeredAt: new Date('2025-01-31T10:02:00').toISOString() } }]);
 });
+
+test('vaccination settings separate grants from switches and bind appointments to the tapped dose', async (t) => {
+  const page = loadPage('vaccinations');
+  const { vaccinationDetail } = require('../dist/lib/shared.js');
+  const babyId = '1234567890abcdef';
+  selectBaby(babyId);
+  const appointment = '2030-03-15';
+  const plan = {
+    id: 55, name: '三针疫苗', completed: 1,
+    settings: { enabled: false, week: true, prepare: true, today: true, time: '08:00' },
+    doses: [{ id: 1, number: 1, administeredAt: '2026-01-01' }, { id: 2, number: 2 },
+      { id: 3, number: 3, appointment, notifications: [7, 3, 0].map((daysBefore) => ({
+        daysBefore, status: 'NONE', templateId: 'template-' + daysBefore, scheduled: '2030-03-15 08:00', canSubscribe: true,
+      })) }],
+    next: { doseId: 2, date: '2028-01-02' },
+  };
+  const selected = vaccinationDetail(plan);
+  assert.equal(selected.remaining, 2);
+  assert.equal(selected.doses[1].state, '未预约');
+  assert.equal(selected.doses[2].state, '已预约');
+  assert.equal(selected.upcoming, null);
+  Object.assign(page.data, { selected, babyId });
+  const original = global.wx;
+  t.after(() => { global.wx = original; });
+  let accepted = false;
+  global.wx = { ...original, showToast() {}, requestSubscribeMessage({ tmplIds, success }) {
+    assert.deepEqual(tmplIds, ['template-7', 'template-3', 'template-0']);
+    success({ 'template-7': 'reject', 'template-3': 'ban', 'template-0': accepted ? 'accept' : 'reject' });
+  } };
+  const writes = [];
+  t.mock.method(require('../dist/lib/api.js'), 'api', async (...args) => writes.push(args));
+  t.mock.method(page, 'refresh', async () => {});
+  const toggle = { currentTarget: { dataset: { key: 'enabled' } }, detail: { value: true } };
+  await page.changeSetting(toggle);
+  assert.equal(writes.length, 0);
+  accepted = true;
+  await page.changeSetting(toggle);
+  assert.deepEqual(writes.shift(), ['/vaccinations/doses/3/subscribe', 'POST',
+    { daysBefore: 0, templateId: 'template-0', targetDate: appointment }, babyId]);
+  page.appointment({ currentTarget: { dataset: { id: 3 } } });
+  assert.equal(page.data.date, appointment);
+  page.setData({ date: '2030-04-01' });
+  await page.save();
+  assert.deepEqual(writes.shift(), ['/vaccinations/doses/3/appointment', 'PATCH', { date: '2030-04-01' }, babyId]);
+  plan.settings.enabled = true;
+  assert.equal(vaccinationDetail(plan).upcoming, undefined);
+  plan.doses[2].notifications[2].active = true;
+  assert.equal(vaccinationDetail(plan).upcoming.doseId, 3);
+  plan.completed = 3;
+  assert.equal(vaccinationDetail(plan).upcoming, null);
+});
