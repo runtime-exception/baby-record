@@ -18,6 +18,7 @@ const actions = [
   { icon: '📏', label: '身高', to: '/record/activity?category=height' },
   { icon: '⚖️', label: '体重', to: '/record/activity?category=weight' },
   { icon: '✨', label: '其他', to: '/record/activity?category=other' },
+  { icon: '💉', label: '疫苗接种', to: '/record/vaccination' },
   { icon: '🌡️', label: '体温', to: '/record/temperature' },
 ];
 

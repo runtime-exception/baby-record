@@ -1,6 +1,8 @@
 import type { ApiResponse, MemberBaby } from '@baby-record/shared';
 import { apiBase } from './config';
 
+type VaccinationLoginTarget = { babyId: string; planId: number };
+
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 const tokenKey = 'baby-record:wechat-session';
 const babyKey = 'baby-record:baby-id';
@@ -55,7 +57,7 @@ export function report(error: unknown) {
   wx.showToast({ title: explain(error), icon: 'none' });
 }
 
-export function api<T>(path: string, method: Method = 'GET', data?: object, scope = babyId, expiryBaby?: string): Promise<T> {
+export function api<T>(path: string, method: Method = 'GET', data?: object, scope = babyId, expiryBaby?: string, vaccination?: VaccinationLoginTarget): Promise<T> {
   const session = sessionRevision;
   const selected = scopeRevision;
   return new Promise((resolve, reject) => wx.request<ApiResponse<T>>({
@@ -66,7 +68,7 @@ export function api<T>(path: string, method: Method = 'GET', data?: object, scop
       if (res.statusCode === 401 && path !== '/auth/wechat' && path !== '/auth/status') {
         clearSession();
         const redirect = path.startsWith('/auth/web/') && 'scene' in (data ?? {})
-          ? '?scene=' + encodeURIComponent((data as { scene: string }).scene) : expiryLoginQuery(expiryBaby);
+          ? '?scene=' + encodeURIComponent((data as { scene: string }).scene) : vaccinationLoginQuery(vaccination) || expiryLoginQuery(expiryBaby);
         wx.reLaunch({ url: '/pages/login/index' + redirect });
       }
       if (res.data?.code === 0) resolve(res.data.data);
@@ -91,12 +93,17 @@ function expiryLoginQuery(id?: string) {
   return id && /^[a-f0-9]{16}$/.test(id) ? '?expiryBaby=' + id : '';
 }
 
-export async function babyContext(requireBaby = true, loginScene?: string, expiryBaby?: string) {
+function vaccinationLoginQuery(target?: VaccinationLoginTarget) {
+  return target && /^[a-f0-9]{16}$/.test(target.babyId) && Number.isSafeInteger(target.planId) && target.planId >= 0
+    ? '?vaccinationBaby=' + target.babyId + '&vaccinationPlan=' + target.planId : '';
+}
+
+export async function babyContext(requireBaby = true, loginScene?: string, expiryBaby?: string, vaccination?: VaccinationLoginTarget) {
   if (!token) {
-    wx.reLaunch({ url: '/pages/login/index' + (loginScene ? '?scene=' + encodeURIComponent(loginScene) : expiryLoginQuery(expiryBaby)) });
+    wx.reLaunch({ url: '/pages/login/index' + (loginScene ? '?scene=' + encodeURIComponent(loginScene) : vaccinationLoginQuery(vaccination) || expiryLoginQuery(expiryBaby)) });
     return null;
   }
-  const list = await api<MemberBaby[]>('/babies', 'GET', undefined, babyId, expiryBaby);
+  const list = await api<MemberBaby[]>('/babies', 'GET', undefined, babyId, expiryBaby, vaccination);
   const baby = list.find((item) => String(item.id) === babyId) ?? list[0] ?? null;
   selectBaby(baby?.id);
   if (!baby && requireBaby) wx.reLaunch({ url: '/pages/onboarding/index' });

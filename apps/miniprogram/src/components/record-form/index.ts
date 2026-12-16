@@ -1,6 +1,6 @@
 import {
   ALLERGY_CONCLUSION_LABELS, ALLERGY_SYMPTOMS, DIAPER_TYPE_LABELS, FEEDING_TYPE_LABELS, OBSERVATION_STATE_LABELS,
-  SLEEP_TYPE_LABELS, componentsForFeeding, exerciseDefaults, feedingTypeForComponents, scoreAllergyObservations,
+  SLEEP_TYPE_LABELS, vaccinationDoseLabel, type VaccinationPlan, componentsForFeeding, exerciseDefaults, feedingTypeForComponents, scoreAllergyObservations,
   type FoodAllergyObservations, type FoodAllergySymptom, type ObservationState, type AllergyConclusion, type FeedingComponent,
   type DashboardData, type FoodVo, type TemperatureVo, type ExerciseConfigVo, type SupplementConfigVo, type SleepVo, type PaginatedResult,
 } from '@baby-record/shared';
@@ -49,10 +49,15 @@ Component({
   properties: {
     entry: { type: String, value: 'feeding' },
     recordId: { type: Number, value: 0 },
+    planId: { type: Number, value: 0 },
     embedded: { type: Boolean, value: false },
   },
   lifetimes: { attached() { void this.initialize(); } },
+  pageLifetimes: {
+    show() { if (this.data.vaccineReturning) void this.loadVaccinations(true); },
+  },
   data: {
+    vaccinations: [] as VaccinationPlan[], vaccineIndex: -1, vaccineDose: 0, vaccineDoseLabel: '', vaccineReturning: false,
     kind: '', title: '', otherIndex: 0, babyId: '', parent: '', ready: false, busy: false, saved: false, error: '',
     date: dateString(), time: timeString(), today: dateString(), endDate: dateString(), endTime: timeString(),
     ongoing: null as SleepVo | null, sleepMode: 'quick', customOpen: false, presets: [{ minutes: 30, label: '30 分钟' }, { minutes: 60, label: '1 小时' }, { minutes: 90, label: '1.5 小时' }, { minutes: 120, label: '2 小时' }],
@@ -116,6 +121,7 @@ Component({
     const option = recordOptions.find((item) => item.type === this.data.entry);
     const label = option?.event || option?.metric ? option.label : definition.label;
     this.setData({ title: this.data.parent ? '其他记录' : id ? '编辑' + definition.label : recordTitles[kind] ?? label + '记录' });
+    if (kind === 'vaccination') return this.loadVaccinations();
     try {
       const baby = (await babyContext())?.baby;
       if (!baby) return;
@@ -165,7 +171,47 @@ Component({
       this.setData({ ready: true });
     } catch (error) { this.setData({ error: explain(error) }); }
   },
-  retry() { void this.loadKind(this.data.kind); },
+  retry() { if (this.data.kind === 'vaccination') void this.loadVaccinations(); else void this.loadKind(this.data.kind); },
+  async loadVaccinations(returning = false) {
+    this.setData({ ready: false, error: '', vaccineReturning: false, vaccineDose: 0, vaccineDoseLabel: '' });
+    try {
+      const baby = (await babyContext())?.baby;
+      if (!baby) return;
+      const plans = await api<VaccinationPlan[]>('/vaccinations', 'GET', undefined, baby.id);
+      if (!isCurrentBaby(baby.id)) return;
+      const { recordId, planId } = this.data;
+      if (recordId) {
+        const plan = plans.find((item) => item.doses.some((dose) => dose.id === recordId && dose.administeredAt));
+        const dose = plan?.doses.find((item) => item.id === recordId);
+        if (!plan || !dose?.administeredAt) throw new Error('该接种记录已移除');
+        const actual = new Date(dose.administeredAt);
+        this.setData({ babyId: baby.id, vaccinations: [plan], date: dateString(actual), time: timeString(actual),
+          vaccineIndex: 0, vaccineDose: dose.id, vaccineDoseLabel: vaccinationDoseLabel(dose.number, dose.oral), ready: true });
+        return;
+      }
+      const vaccinations = plans.filter((plan) => plan.next);
+      this.setData({ babyId: baby.id, vaccinations, vaccineIndex: -1, ready: true });
+      const index = vaccinations.findIndex((plan) => plan.id === planId);
+      if (index >= 0 || (returning && vaccinations.length === 1)) this.selectVaccine(Math.max(index, 0));
+    } catch (error) { this.setData({ error: explain(error) }); }
+  },
+  chooseVaccine(event: WxInput) { this.selectVaccine(Number(event.detail.value)); },
+  selectVaccine(index: number) {
+    const plan = this.data.vaccinations[index];
+    const next = plan?.next;
+    if (!next) return;
+    const dose = plan.doses[next.number - 1];
+    this.setData({ vaccineIndex: index, vaccineDose: dose.id, vaccineDoseLabel: vaccinationDoseLabel(dose.number, dose.oral) });
+  },
+  goAddVaccine() {
+    if (this.data.busy) return;
+    this.setData({ vaccineReturning: true });
+    this.triggerEvent('managevaccines', { active: true });
+    wx.navigateTo({ url: '/pages/vaccinations/index?add=1', fail: () => {
+      this.setData({ vaccineReturning: false });
+      this.triggerEvent('managevaccines', { active: false });
+    } });
+  },
   fill(record: RecordValue) {
     const { kind } = this.data;
     const date = new Date(String(record[timestamps[kind]]));
@@ -302,6 +348,12 @@ Component({
     this.setData({ busy: true });
     try {
       const time = dateTime(d.date, d.time);
+      if (d.kind === 'vaccination') {
+        if (!d.vaccineDose) throw new Error('请先选择疫苗');
+        await api('/vaccinations/doses/' + d.vaccineDose, d.recordId ? 'PATCH' : 'POST', { administeredAt: time }, d.babyId);
+        this.finish('接种记录已保存');
+        return;
+      }
       const payload: Record<string, unknown> = { [timestamps[d.kind]]: time, remark: d.remark.trim(), ...(!d.recordId && { babyId: d.babyId }) };
       if (d.kind === 'feeding') {
         if (d.hasFood && !d.foodIds.length) throw new Error('请选择至少一种辅食');

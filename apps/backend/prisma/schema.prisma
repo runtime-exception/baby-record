@@ -67,6 +67,7 @@ model Baby {
   createdTime       DateTime @default(now()) @map("created_time")
   updatedTime       DateTime @updatedAt @map("updated_time")
 
+  vaccinationPlans VaccinationPlan[]
   openedItems       OpenedItem[]
   scheduledTasks    ScheduledTask[]
   members           BabyMember[]
@@ -95,6 +96,7 @@ model User {
   role        UserRole
   createdTime DateTime @default(now()) @map("created_time")
 
+  vaccinationDoses VaccinationDose[]
   membership    BabyMember?
   scheduledTasks ScheduledTask[]
   feedings      Feeding[]
@@ -384,6 +386,7 @@ model Account {
   id           Int              @id @default(autoincrement())
   appId        String           @map("app_id")
   openId       String           @map("open_id")
+  vaccinationSubscriptions VaccinationSubscription[]
   expirySubscriptions ExpirySubscription[]
   memberships  BabyMember[]
   sessions     AccountSession[]
@@ -521,4 +524,54 @@ enum ScheduledTaskResult {
   SUCCEEDED
   FAILED
   SKIPPED
+}
+
+model VaccinationPlan {
+  id          Int              @id @default(autoincrement())
+  babyId      String           @map("baby_id") @db.VarChar(16)
+  planKey     String           @map("plan_key")
+  name        String           @db.VarChar(80)
+  program     Json
+  paused      Boolean          @default(false)
+  baby        Baby             @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  doses       VaccinationDose[]
+
+  @@unique([babyId, planKey])
+  @@map("vaccination_plan")
+}
+
+model VaccinationDose {
+  id            Int                       @id @default(autoincrement())
+  planId        Int                       @map("plan_id")
+  number        Int
+  appointment   DateTime?                 @db.Date
+  administeredAt DateTime?                @map("administered_at") @db.Timestamptz(3)
+  createdTime   DateTime?                 @map("created_time") @db.Timestamptz(3)
+  updatedTime   DateTime?                 @map("updated_time") @db.Timestamptz(3)
+  creatorId     Int?                      @map("creator_id")
+  creator       User?                     @relation(fields: [creatorId], references: [id])
+  plan          VaccinationPlan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  subscriptions VaccinationSubscription[]
+
+  @@unique([planId, number])
+  @@index([administeredAt])
+  @@map("vaccination_dose")
+}
+
+model VaccinationSubscription {
+  id          Int             @id @default(autoincrement())
+  doseId      Int             @map("dose_id")
+  accountId   Int             @map("account_id")
+  daysBefore  Int             @map("days_before")
+  targetDate  DateTime        @map("target_date") @db.Date
+  templateId  String          @map("template_id")
+  status      String          @default("PENDING")
+  attempts    Int             @default(0)
+  retryAt     DateTime        @map("retry_at") @db.Timestamptz(3)
+  dose        VaccinationDose @relation(fields: [doseId], references: [id], onDelete: Cascade)
+  account     Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([doseId, accountId, daysBefore, targetDate])
+  @@index([status, retryAt])
+  @@map("vaccination_subscription")
 }

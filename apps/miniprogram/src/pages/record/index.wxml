@@ -1,2 +1,2 @@
 <page-meta page-style="{{appearanceStyle}}" />
-<record-form wx:if="{{entry}}" entry="{{entry}}" record-id="{{recordId}}" bind:back="back" bind:cancel="back" bind:saved="saved" />
+<record-form wx:if="{{entry}}" entry="{{entry}}" record-id="{{recordId}}" plan-id="{{planId}}" bind:back="back" bind:cancel="back" bind:saved="saved" />

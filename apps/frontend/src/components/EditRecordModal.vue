@@ -79,6 +79,7 @@ const titleMap: Record<TimelineEntry['type'], string> = {
   temperature: '体温',
   foodAllergy: '辅食排敏',
   growth: '成长测量',
+  vaccination: '疫苗接种',
 };
 const entryTitle = computed(() => (props.entry?.type === 'activity' && eventType.value === '运动' ? '运动' : props.entry ? titleMap[props.entry.type] : ''));
 const feedingType = computed(() => feedingTypeForComponents(feedingComponents.value));

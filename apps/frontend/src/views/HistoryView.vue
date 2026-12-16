@@ -17,6 +17,7 @@ import { supplementApi } from '@/api/supplement';
 import { activityApi } from '@/api/activity';
 import { temperatureApi } from '@/api/temperature';
 import { foodAllergyApi } from '@/api/food-allergy';
+import { vaccinationApi } from '@/api/vaccinations';
 import { growthApi } from '@/api/growth';
 import { useRouter } from 'vue-router';
 import { useBabyStore } from '@/stores/baby';
@@ -29,6 +30,7 @@ import {
   SLEEP_TYPE_LABELS,
   USER_ROLE_LABELS,
   ALLERGY_CONCLUSION_LABELS,
+  vaccinationDoseLabel,
   type DailyRecords,
 } from '@baby-record/shared';
 import type { TimelineEntry } from '@/types/timeline';
@@ -160,6 +162,10 @@ function buildItems(d: DailyRecords): TimelineEntry[] {
       colorClass: 'bg-ios-blue',
     });
   }
+  for (const record of d.vaccination ?? []) {
+    arr.push({ type: 'vaccination', raw: record, time: record.administeredAt, icon: '💉',
+      title: '疫苗接种', detail: record.name + ' · ' + vaccinationDoseLabel(record.number, record.oral), colorClass: 'bg-ios-blue' });
+  }
   return arr.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
 }
 
@@ -194,6 +200,7 @@ async function removeEntry(e: TimelineEntry) {
     else if (e.type === 'activity') await activityApi.remove(r.id);
     else if (e.type === 'temperature') await temperatureApi.remove(r.id);
     else if (e.type === 'foodAllergy') await foodAllergyApi.remove(r.id);
+    else if (e.type === 'vaccination') await vaccinationApi.remove(r.id);
     else if (e.type === 'growth') await growthApi.remove(r.id);
     message.success('已删除');
     load();
@@ -211,6 +218,7 @@ function removeEditingEntry() {
 
 function editEntry(entry: TimelineEntry) {
   if (entry.type === 'foodAllergy') router.push(`/record/food-allergy/${entry.raw.id}`);
+  else if (entry.type === 'vaccination') router.push({ name: 'record-vaccination', query: { dose: entry.raw.id } });
   else editingEntry.value = entry;
 }
 
@@ -262,7 +270,7 @@ const typeOptions: { icon: string; label: string; value: TimelineEntry['type'] }
   { icon: '🍼', label: '喂养', value: 'feeding' }, { icon: '🧷', label: '纸尿裤', value: 'diaper' },
   { icon: '😴', label: '睡眠', value: 'sleep' }, { icon: '💊', label: '补剂', value: 'supplement' },
   { icon: '🤸', label: '活动', value: 'activity' }, { icon: '🌡️', label: '体温', value: 'temperature' },
-  { icon: '🔎', label: '辅食排敏', value: 'foodAllergy' }, { icon: '📏', label: '成长', value: 'growth' },
+  { icon: '🔎', label: '辅食排敏', value: 'foodAllergy' }, { icon: '📏', label: '成长', value: 'growth' }, { icon: '💉', label: '疫苗接种', value: 'vaccination' },
 ];
 onMounted(load);
 watch(dateRange, load, { deep: true });
@@ -361,7 +369,7 @@ watch(dateRange, load, { deep: true });
             <div class="flex justify-between gap-4"><span class="text-ios-secondary">记录时间</span><span class="text-ios-label">{{ new Date(detailEntry.time).toLocaleString('zh-CN', { hour12: false }) }}</span></div>
             <div class="flex justify-between gap-4"><span class="text-ios-secondary">完整内容</span><span class="text-ios-label text-right">{{ detailEntry.detail || '—' }}</span></div>
             <div class="flex justify-between gap-4"><span class="text-ios-secondary">添加人</span><span class="text-ios-label">{{ creatorName(detailEntry) }} · {{ creatorRole(detailEntry) }}</span></div>
-            <div class="flex justify-between gap-4"><span class="text-ios-secondary">创建时间</span><span class="text-ios-label">{{ new Date(detailEntry.raw.createdTime).toLocaleString('zh-CN', { hour12: false }) }}</span></div>
+            <div v-if="detailEntry.raw.createdTime" class="flex justify-between gap-4"><span class="text-ios-secondary">创建时间</span><span class="text-ios-label">{{ new Date(detailEntry.raw.createdTime).toLocaleString('zh-CN', { hour12: false }) }}</span></div>
             <div class="flex justify-between gap-4"><span class="text-ios-secondary">更新时间</span><span class="text-ios-label">{{ detailEntry.raw.updatedTime ? new Date(detailEntry.raw.updatedTime).toLocaleString('zh-CN', { hour12: false }) : '未修改' }}</span></div>
           </div>
           <button class="w-full mt-4 rounded-2xl bg-ios-blue text-white font-semibold" :class="themeStore.seniorMode ? 'min-h-16 text-xl' : 'py-3.5'" @click="editEntry(detailEntry); detailEntry = null">修改记录</button>

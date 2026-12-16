@@ -55,6 +55,10 @@
       <text class="profileIcon">{{item.icon}}</text>
       <view class="profileName"><view class="itemTitle">{{item.label}}</view><view class="muted">{{item.tip}}</view></view><text class="muted">›</text>
     </view>
+    <view class="panel profileItem" aria-role="button" bindtap="openVaccinations" hover-class="pressed">
+      <text class="profileIcon">💉</text>
+      <view class="profileName"><view class="itemTitle">疫苗接种</view><view class="muted">查看接种进度与下一剂提醒</view></view><text class="muted">›</text>
+    </view>
     <view class="panel profileItem" aria-role="button" bindtap="openScheduledTasks" hover-class="pressed">
       <text class="profileIcon">📅</text>
       <view class="profileName"><view class="itemTitle">定时任务</view><view class="muted">每天自动添加补剂和辅食记录</view></view><text class="muted">›</text>

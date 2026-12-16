@@ -237,6 +237,14 @@ async function logout() {
           </div>
           <span class="text-ios-secondary text-xl">›</span>
         </button>
+        <RouterLink class="flex items-center gap-3 rounded-3xl bg-ios-card p-4 shadow-card" to="/profile/vaccinations">
+          <span class="text-2xl" aria-hidden="true">💉</span>
+          <div class="flex-1">
+            <p class="text-sm font-semibold text-ios-label">疫苗接种</p>
+            <p class="text-xs text-ios-secondary mt-0.5">查看接种进度与下一剂提醒</p>
+          </div>
+          <span class="text-xl text-ios-secondary" aria-hidden="true">›</span>
+        </RouterLink>
         <RouterLink class="flex items-center gap-3 rounded-3xl bg-ios-card p-4 shadow-card" to="/profile/scheduled-tasks">
           <span class="text-2xl" aria-hidden="true">📆</span>
           <div class="flex-1">

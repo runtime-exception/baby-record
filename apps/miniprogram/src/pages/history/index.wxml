@@ -24,7 +24,7 @@
   </view>
   <view wx:if="{{formEntry}}" class="recordCreationSurface recordCreateForm {{formOpen ? 'expanded' : ''}}" style="{{formStyle}}">
     <scroll-view class="recordFormScroll" scroll-y>
-      <record-form entry="{{formEntry}}" embedded="{{true}}" bind:back="backFromForm" bind:cancel="cancelCreation" bind:saved="recordSaved" />
+      <record-form entry="{{formEntry}}" embedded="{{true}}" bind:back="backFromForm" bind:cancel="cancelCreation" bind:saved="recordSaved" bind:managevaccines="manageVaccines" />
     </scroll-view>
   </view>
 </view>

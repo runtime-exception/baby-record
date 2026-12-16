@@ -1,0 +1,15 @@
+@import "../../styles/config-layout.wxss";
+.progress { color: var(--muted); font-weight: 700; flex-shrink: 0; text-align: right; }
+.progressLabel { font-size: calc(var(--font, 30rpx) - 8rpx); }
+.progress.started { color: #a36c00; }
+.progress.complete { color: #138552; }
+.theme-dark .progress.started { color: #ffd65a; }
+.theme-dark .progress.complete { color: #5dd6a3; }
+.vaccinePanel, .vaccineDose, .templateChoice { display: flex; flex-direction: column; gap: 10rpx; }
+.vaccinePanel button, .vaccineDose button, .undo { text-align: left; }
+.vaccinePanel .row { justify-content: space-between; flex-wrap: wrap; }
+.vaccinationSubscription button { margin-left: auto; }
+.undo { color: #e64968; }
+.vaccineEditor { height: 65vh; }
+.templateChoice { margin-top: 14rpx; padding: 20rpx; border-radius: 20rpx; background: var(--input); }
+.chosenTemplate { outline: 3rpx solid var(--accent); outline-offset: -3rpx; }

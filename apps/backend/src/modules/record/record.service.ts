@@ -1,3 +1,4 @@
+import type { Program } from '../vaccination/program';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DateRangeUtil } from '../../common/utils/date-range.util';
@@ -37,7 +38,7 @@ export class RecordService {
     const includeCreator = {
       creator: { select: { id: true, name: true, role: true } },
     } as const;
-    const [feeding, diaper, sleep, supplement, activity, temperature, foodAllergy, growth] = await Promise.all([
+    const [feeding, diaper, sleep, supplement, activity, temperature, foodAllergy, growth, vaccination] = await Promise.all([
       this.prisma.feeding.findMany({
         where: { babyId, feedingTime: { gte: start, lte: end } },
         orderBy: { feedingTime: 'desc' },
@@ -58,6 +59,11 @@ export class RecordService {
         orderBy: [{ measureTime: 'desc' }, { id: 'desc' }],
         include: includeCreator,
       }),
+      this.prisma.vaccinationDose.findMany({
+        where: { plan: { babyId }, administeredAt: { gte: start, lte: end } },
+        orderBy: { administeredAt: 'desc' },
+        include: { ...includeCreator, plan: { select: { id: true, name: true, program: true } } },
+      }),
     ]);
     return {
       feeding: serialize(feeding.map((record) => ({
@@ -70,6 +76,11 @@ export class RecordService {
       activity: serialize(activity),
       temperature: serialize(temperature),
       growth: serialize(growth),
+      vaccination: serialize(vaccination.map((dose) => ({
+        id: dose.id, babyId, createdTime: dose.createdTime, updatedTime: dose.updatedTime, planId: dose.planId, name: dose.plan.name, number: dose.number,
+        administeredAt: dose.administeredAt, creator: dose.creator,
+        oral: Boolean((dose.plan.program as Program).doses[dose.number - 1]?.oral),
+      }))),
       foodAllergy: serialize(
         foodAllergy.map((record) => {
           const observations = record.observations as FoodAllergyObservations;

@@ -3,8 +3,12 @@ import { babyContext, login, report } from '../../lib/api';
 
 Page({
   onShow() { applyAppearance(this); },
-  data: { scene: '', expiryBaby: '', busy: false },
-  onLoad(query: { scene?: string; expiryBaby?: string }) { this.setData({ scene: query.scene || '', expiryBaby: query.expiryBaby || '' }); },
+  data: { scene: '', expiryBaby: '', vaccinationBaby: '', vaccinationPlan: 0, busy: false },
+  onLoad(query: { scene?: string; expiryBaby?: string; vaccinationBaby?: string; vaccinationPlan?: string }) {
+    const vaccinationPlan = Number(query.vaccinationPlan);
+    this.setData({ scene: query.scene || '', expiryBaby: query.expiryBaby || '', vaccinationBaby: query.vaccinationBaby || '',
+      vaccinationPlan: Number.isSafeInteger(vaccinationPlan) && vaccinationPlan >= 0 ? vaccinationPlan : 0 });
+  },
   async submit() {
     if (this.data.busy) return;
     this.setData({ busy: true });
@@ -12,6 +16,10 @@ Page({
       await login();
       if (this.data.scene) {
         wx.reLaunch({ url: '/pages/web-login/index?scene=' + encodeURIComponent(this.data.scene) });
+        return;
+      }
+      if (/^[a-f0-9]{16}$/.test(this.data.vaccinationBaby)) {
+        wx.reLaunch({ url: '/pages/vaccinations/index?babyId=' + this.data.vaccinationBaby + '&id=' + this.data.vaccinationPlan });
         return;
       }
       if (/^[a-f0-9]{16}$/.test(this.data.expiryBaby)) {

@@ -121,3 +121,46 @@ test('scheduled task selection keeps draft choices and aligns confirmation to th
   await sheet.getByRole('button', { name: '保存' }).click();
   await expect(sheet).toHaveCount(0);
 });
+
+test('vaccination management records the next dose and shows completion', async ({ page }) => {
+  await mockSession(page);
+  const name = '测试四剂疫苗';
+  const doses = [1, 2, 3, 4].map((number) => ({
+    number, id: 20 + number, label: '', interval: '', oral: false,
+    administeredAt: number === 4 ? null : '2026-01-01T00:00:00Z',
+  }));
+  let plan = {
+    id: 1, name, completed: 3, paused: false, overlap: false, doses,
+    next: { doseId: 24, number: 4, date: '2026-02-01', appointment: false, notifications: [] } as object | null,
+  };
+  await page.route('**/api/v1/vaccinations', (route) => {
+    expect(route.request().headers()['x-baby-id']).toBe(baby.id);
+    return route.fulfill(response([plan]));
+  });
+  await page.route('**/api/v1/vaccinations/doses/24', (route) => {
+    expect(route.request().method()).toBe('POST');
+    const { administeredAt } = route.request().postDataJSON();
+    expect(Number.isFinite(Date.parse(administeredAt))).toBe(true);
+    doses[3].administeredAt = administeredAt;
+    plan = { ...plan, completed: 4, next: null };
+    return route.fulfill(response({ id: 24 }));
+  });
+  await page.route('**/api/v1/records/range?*', (route) => route.fulfill(response({
+    feeding: [], diaper: [], sleep: [], supplement: [], activity: [], temperature: [], foodAllergy: [], growth: [],
+    vaccination: plan.completed === 4 ? [{ id: 24, name, number: 4, oral: false, administeredAt: doses[3].administeredAt }] : [],
+  })));
+
+  await page.goto('/profile/vaccinations');
+  await expect(page.getByText('3/4', { exact: false })).toHaveClass(/text-\[#8a5d00\]/);
+  await page.getByRole('link', { name: new RegExp(name) }).click();
+  await expect(page.getByText('第 4 针 · 未接种')).toBeVisible();
+  await page.goto('/record');
+  await page.getByRole('button', { name: '添加记录' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '疫苗接种' }).click();
+  await page.getByLabel('选择疫苗').selectOption('1');
+  await expect(page.getByText('本次记录 第 4 针，共 4 剂')).toBeVisible();
+  await page.getByRole('button', { name: '保存记录' }).click();
+  await expect(page.getByText(name + ' · 第 4 针')).toBeVisible();
+  await page.goto('/profile/vaccinations');
+  await expect(page.getByText('4/4', { exact: false })).toHaveClass(/text-ios-green/);
+});
