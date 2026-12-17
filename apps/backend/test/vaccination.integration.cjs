@@ -146,6 +146,53 @@ module.exports = async function testVaccinations({ prisma, send, okay, blocked, 
   await okay(three, { ...momScope, method: 'PATCH', body: { administeredAt: '2025-03-07T02:00:00Z' } });
   assert.equal((await getPlan()).next.date, '2025-03-28');
 
+  const planPath = route + '/' + created.id;
+  const keep = await okay(route, { ...momScope, body: { templateKey: 'hepb' } });
+  const preset = (await okay(route, webScope)).find(plan => plan.id === keep.id);
+  const editPath = route + '/' + keep.id + '/plan';
+  const edit = { method: 'PATCH', body: { name: '宝宝的乙肝计划',
+    appointments: [{ doseId: preset.doses[0].id, date: '2025-02-01' }] } };
+  await blocked(editPath, { ...outsiderScope, ...edit });
+  await okay(editPath, { ...momScope, ...edit });
+  const updated = (await okay(route, webScope)).find(plan => plan.id === keep.id);
+  assert.equal(updated.name, edit.body.name);
+  assert.equal(updated.doses[0].appointment, '2025-02-01');
+  assert.deepEqual(await okay(route + '/templates', webScope), templates);
+  const resize = (name, originalDoseCount, doseCount) => ({ ...momScope, method: 'PATCH',
+    body: { name, originalDoseCount, doseCount, appointments: [] } });
+  await okay(editPath, resize(updated.name, 3, 2));
+  assert.equal((await okay(route, webScope)).find(plan => plan.id === keep.id).doses.length, 2);
+  await okay(editPath, resize(updated.name, 2, 3));
+  assert.equal((await okay(route, webScope)).find(plan => plan.id === keep.id).doses[2].label, preset.doses[2].label);
+  const beforeAppend = await getPlan();
+  await blocked(planPath + '/plan', resize(beforeAppend.name, 4, 3));
+  const append = resize(beforeAppend.name, 4, 5);
+  append.body.addedAppointments = [{ date: '2027-04-02' }];
+  await okay(planPath + '/plan', append);
+  await blocked(planPath + '/plan', append);
+  const appended = await getPlan();
+  assert.equal(appended.completed, 3);
+  assert.equal(appended.doses.length, 5);
+  assert.equal(appended.doses[4].appointment, '2027-04-02');
+  assert.equal(appended.next.doseId, beforeAppend.next.doseId);
+  assert.deepEqual(appended.doses.slice(0, 4), beforeAppend.doses);
+  await blocked(planPath + '/plan', { ...momScope, ...edit });
+  await blocked(planPath + '/plan', { ...momScope, method: 'PATCH', body: { name: '不可编辑已接种针次',
+    appointments: [{ doseId: initial.doses[0].id, date: null }] } });
+  await blocked(planPath, { ...outsiderScope, method: 'DELETE' });
+  assert.equal((await getPlan()).completed, 3);
+  const subscriptions = { where: { doseId: { in: initial.doses.map(dose => dose.id) } } };
+  assert.ok(await prisma.vaccinationSubscription.count(subscriptions));
+  await okay(planPath, { ...webScope, method: 'DELETE' });
+  assert.equal(await getPlan(), undefined);
+  assert.equal(await prisma.vaccinationDose.count({ where: { planId: created.id } }), 0);
+  assert.equal(await prisma.vaccinationPreference.count({ where: { planId: created.id } }), 0);
+  assert.equal(await prisma.vaccinationSubscription.count(subscriptions), 0);
+  const after = await okay('/records/daily?babyId=' + baby.id + '&date=2025-03-07', momScope);
+  assert.deepEqual(after.vaccination, []);
+  assert.ok((await okay(route, dadScope)).some(plan => plan.id === keep.id));
+  await blocked(planPath, { ...momScope, method: 'DELETE' });
+
   const lateMonth = '2025-12-31';
   assert.equal(addDate(lateMonth, { unit: 'month', amount: 2 }), '2026-02-28');
   assert.equal(reminderWindow('2026-01-04', 7).start.toISOString(), '2025-12-28T01:00:00.000Z');

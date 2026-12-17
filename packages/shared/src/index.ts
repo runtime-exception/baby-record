@@ -705,6 +705,49 @@ function doseAppointment(plan: VaccinationPlan, dose: VaccinationDose) {
   return dose.appointment ?? (next?.doseId === dose.id && next.appointment ? next.date : null);
 }
 
+export function vaccinationPlanDraft(plan: VaccinationPlan) {
+  const count = plan.doses.length;
+  const oral = plan.doses.some(dose => dose.oral);
+  const recorded = plan.doses.some(dose => dose.administeredAt);
+  const booked = Math.max(1, ...plan.doses.filter(dose => doseAppointment(plan, dose)).map(dose => dose.number));
+  return {
+    id: plan.id, name: plan.name, oral, count, originalCount: count, minimum: recorded ? count : booked,
+    countHint: recorded ? '已有接种记录，只能在末尾追加。' : booked > 1 ? '已预约的针次不能移除。' : '每次从末尾增加或减少一针。',
+    appointments: plan.doses.filter(dose => !dose.administeredAt).map(dose => {
+      const date = doseAppointment(plan, dose) || '';
+      return { doseId: dose.id as number | null, number: dose.number, title: vaccinationDoseLabel(dose.number, dose.oral),
+        date, original: date };
+    }),
+  };
+}
+
+export function adjustVaccinationCount(draft: ReturnType<typeof vaccinationPlanDraft>, step: number) {
+  const count = draft.count + step;
+  if (Math.abs(step) !== 1 || count < draft.minimum || count > 20) return draft;
+  const appointments = draft.appointments.slice();
+  if (count > draft.originalCount && !appointments.some(item => item.number === count)) {
+    appointments.push({ doseId: null, number: count, title: vaccinationDoseLabel(count, draft.oral), date: '', original: '' });
+  }
+  return { ...draft, count, appointments };
+}
+
+export function vaccinationPlanChanges(draft: ReturnType<typeof vaccinationPlanDraft>) {
+  const active = draft.appointments.filter(item => item.number <= draft.count);
+  return {
+    name: draft.name.trim(),
+    ...(draft.count !== draft.originalCount && {
+      doseCount: draft.count, originalDoseCount: draft.originalCount,
+      addedAppointments: active.filter(item => item.doseId === null).map(item => ({ date: item.date || null })),
+    }),
+    appointments: active.flatMap(item => item.doseId !== null && item.date !== item.original
+      ? [{ doseId: item.doseId, date: item.date || null }] : []),
+  };
+}
+
+export function vaccinationDeleteMessage(plan: VaccinationPlan) {
+  return `将删除当前宝宝的「${plan.name}」接种计划及其全部接种记录（共 ${plan.completed} 条）、预约和提醒。所有家庭成员都将失去这些记录，删除后无法恢复。`;
+}
+
 export function vaccinationDetail(plan: VaccinationPlan) {
   const settings = plan.settings ?? { enabled: false, week: true, prepare: true, today: true, time: '08:00' };
   const total = plan.doses.length;

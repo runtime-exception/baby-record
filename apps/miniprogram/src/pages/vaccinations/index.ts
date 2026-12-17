@@ -1,5 +1,5 @@
 import {
-  VACCINATION_INTERVAL_UNITS, VACCINATION_CHECKLIST, vaccinationDetail, vaccinationDoseLabel,
+  VACCINATION_INTERVAL_UNITS, VACCINATION_CHECKLIST, vaccinationDetail, vaccinationDoseLabel, vaccinationDeleteMessage, vaccinationPlanDraft, vaccinationPlanChanges, adjustVaccinationCount,
   type VaccinationInput, type VaccinationInterval, type VaccinationPlan, type VaccinationTemplate,
 } from '@baby-record/shared';
 import { api, babyContext, explain, isCurrentBaby, report, selectBaby } from '../../lib/api';
@@ -32,6 +32,7 @@ Page({
   data: {
     dark: false, id: 0, babyId: '', babyName: '', target: '', returnToRecord: false, plans: [] as DisplayPlan[],
     visiblePlans: [] as DisplayPlan[], selected: null as DisplayPlan | null, search: '',
+    planDraft: null as ReturnType<typeof vaccinationPlanDraft> | null,
     editId: 0, editTitle: '', editTime: '', today: '',
     checklist: VACCINATION_CHECKLIST, appointmentId: 0, appointmentTitle: '', editor: '', templateKey: '', templates: [] as VaccinationTemplate[], visibleTemplates: [] as VaccinationTemplate[],
     templateSearch: '', name: '', count: '1', date: '', intervals: [] as DraftInterval[], labels,
@@ -147,6 +148,13 @@ Page({
   async save() {
     const { editor, templateKey, name, count, date, intervals, selected, babyId } = this.data;
     if (this.data.busy || !isCurrentBaby(babyId) || !editor) return;
+    if (editor === 'plan') {
+      const draft = this.data.planDraft;
+      if (!draft || selected?.id !== draft.id) return report(new Error('计划已变更，请刷新后重试'));
+      const changes = vaccinationPlanChanges(draft);
+      if (!changes.name) return report(new Error('请输入计划名称'));
+      return this.mutate('/vaccinations/' + draft.id + '/plan', 'PATCH', changes);
+    }
     if (editor === 'edit') {
       const dose = selected?.doses.find((item) => item.id === this.data.editId);
       if (!dose?.administeredAt) return report(new Error('接种记录已变更，请重新选择'));
@@ -191,6 +199,46 @@ Page({
       await api(path, method, data, babyId);
       this.setData({ editor: '' });
       wx.showToast({ title: '已更新', icon: 'success' });
+    } catch (error) { report(error); }
+    finally {
+      this.setData({ busy: false });
+      if (isCurrentBaby(babyId)) await this.refresh();
+    }
+  },
+  managePlan() {
+    if (!this.data.busy && this.data.selected) this.setData({ editor: 'actions' });
+  },
+  editPlan() {
+    const { selected, busy } = this.data;
+    if (busy || !selected) return;
+    this.setData({ editor: 'plan', appointmentTitle: '编辑疫苗计划', planDraft: vaccinationPlanDraft(selected) });
+  },
+  adjustCount(event: WxEvent) {
+    const { planDraft, busy } = this.data;
+    if (busy || !planDraft) return;
+    this.setData({ planDraft: adjustVaccinationCount(planDraft, Number(event.currentTarget.dataset.step)) });
+  },
+  clearPlanDate(event: WxEvent) {
+    this.setData({ ['planDraft.appointments[' + Number(event.currentTarget.dataset.index) + '].date']: '' });
+  },
+  async deletePlan() {
+    const { selected, babyId, busy } = this.data;
+    if (!selected || busy || !isCurrentBaby(babyId)) return;
+    this.setData({ editor: '' });
+    const accepted = await new Promise<boolean>((resolve) => wx.showModal({
+      title: '删除疫苗计划？', content: vaccinationDeleteMessage(selected),
+      confirmText: '确认删除', confirmColor: '#e23c45',
+      success: (result) => resolve(result.confirm), fail: () => resolve(false),
+    }));
+    if (!accepted || this.data.busy || this.data.selected?.id !== selected.id || !isCurrentBaby(babyId)) return;
+    this.version++;
+    this.setData({ busy: true });
+    try {
+      await api('/vaccinations/' + selected.id, 'DELETE', undefined, babyId);
+      if (!isCurrentBaby(babyId)) return;
+      this.setData({ plans: this.data.plans.filter((plan) => plan.id !== selected.id), search: '' });
+      this.all();
+      wx.showToast({ title: '已删除疫苗计划', icon: 'success' });
     } catch (error) { report(error); }
     finally {
       this.setData({ busy: false });

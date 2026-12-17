@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { FamilyRequest } from '../auth/family-scope';
 import { localDay } from '../scheduled-tasks/schedule';
 import { catalog, dateOnly, displayProgram, estimate, Program, LeadTime, reminderKeys, reminderPhase, reminderWindow } from './program';
-import type { CreateVaccinationDto, VaccinationPreferenceDto, VaccinationSubscribeDto } from './vaccination.dto';
+import type { CreateVaccinationDto, EditVaccinationPlanDto, VaccinationPreferenceDto, VaccinationSubscribeDto } from './vaccination.dto';
 
 export const leadTimes = [7, 3, 0] as const;
 const defaults = { enabled: false, week: true, prepare: true, today: true, time: '08:00' };
@@ -162,7 +162,8 @@ export class VaccinationService {
       const { next, date, overlap } = schedule(plan, plans, birth, now);
       const program = programOf(plan);
       const settings = preferences.find((item) => item.planId === plan.id) ?? defaults;
-      const doses = displayProgram(program).map((rule, index) => {
+      // 缩减时保留原计划中的推荐规则，重新加回针次时仍能使用。
+      const doses = displayProgram(program).slice(0, plan.doses.length).map((rule, index) => {
         const { id, number, administeredAt, appointment } = plan.doses[index];
         const target = appointment && dateOnly(appointment);
         const notifications = !target || administeredAt ? [] : leadTimes.map((daysBefore) => {
@@ -232,6 +233,78 @@ export class VaccinationService {
     });
   }
 
+  editPlan(req: FamilyRequest, id: number, dto: EditVaccinationPlanDto) {
+    return this.prisma.$transaction(async (db) => {
+      const birth = await this.lockBaby(db, req.babyId);
+      const plan = await db.vaccinationPlan.findFirst({
+        where: { id, babyId: req.babyId }, include: { doses: { orderBy: { number: 'asc' } } },
+      });
+      if (!plan) return missing();
+      const name = dto.name.trim();
+      const planKey = plan.planKey.startsWith('custom:') ? 'custom:' + name.normalize('NFKC').toLowerCase() : plan.planKey;
+      if (name !== plan.name && await db.vaccinationPlan.findFirst({
+        where: { babyId: req.babyId, id: { not: id }, OR: [{ name }, { planKey }] },
+      })) invalid('已有同名疫苗计划');
+      const current = plan.doses.length;
+      const total = dto.doseCount ?? current;
+      if (dto.originalDoseCount !== undefined && dto.originalDoseCount !== current) {
+        invalid('接种针数已变更，请刷新后重试');
+      }
+      if (dto.addedAppointments && dto.addedAppointments.length !== Math.max(0, total - current)) {
+        invalid('新增预约与针数不一致');
+      }
+      if (total < current) {
+        if (plan.doses.some(dose => dose.administeredAt)) invalid('已有接种记录，只能在末尾追加针次');
+        if (plan.doses.slice(total).some(dose => dose.appointment)) invalid('请先取消末尾针次的预约');
+        plan.doses = plan.doses.slice(0, total);
+      }
+      const changes = new Map(dto.appointments.map(item => [item.doseId, item.date]));
+      if (changes.size !== dto.appointments.length) invalid('预约针次重复');
+      const changed = plan.doses.filter(dose => changes.has(dose.id));
+      if (changed.length !== changes.size) invalid('针次已变更，请刷新后重试');
+      // 先合并所有修改，再校验最终顺序，允许多针一起提前或延后。
+      for (const dose of changed) {
+        const date = changes.get(dose.id);
+        dose.appointment = date ? new Date(date) : null;
+      }
+      for (const dose of changed) {
+        this.validateAppointment(plan.doses, dose, changes.get(dose.id) ?? null, birth);
+      }
+      const program = programOf(plan);
+      if (total < current) {
+        await db.vaccinationDose.deleteMany({ where: { planId: id, number: { gt: total } } });
+      }
+      for (let number = current + 1; number <= total; number++) {
+        const date = dto.addedAppointments?.[number - current - 1]?.date ?? null;
+        const dose = await db.vaccinationDose.create({
+          data: { planId: id, number, appointment: date ? new Date(date) : null },
+        });
+        this.validateAppointment(plan.doses, dose, date, birth);
+        plan.doses.push(dose);
+        // 超出原计划的针次不推算推荐年龄或间隔。
+        if (number > program.doses.length) program.doses.push({ label: '', oral: !!program.doses.at(-1)?.oral });
+      }
+      await db.vaccinationPlan.update({ where: { id }, data: {
+        name, planKey, ...(total > current && { program: program as Prisma.InputJsonValue }),
+      } });
+      for (const { id: doseId, appointment } of changed) {
+        await db.vaccinationDose.update({ where: { id: doseId }, data: { appointment } });
+      }
+      if (changed.length || total !== current) await this.reschedule(db, id);
+      return { id };
+    });
+  }
+
+  deletePlan(req: FamilyRequest, id: number) {
+    return this.prisma.$transaction(async (db) => {
+      await this.lockBaby(db, req.babyId);
+      // 针次（含接种记录、预约）、订阅和提醒偏好由外键级联删除。
+      const result = await db.vaccinationPlan.deleteMany({ where: { id, babyId: req.babyId } });
+      if (!result.count) missing();
+      return { id };
+    });
+  }
+
   async pause(req: FamilyRequest, id: number, paused: boolean) {
     return this.prisma.$transaction(async (db) => {
       await this.lockBaby(db, req.babyId);
@@ -248,18 +321,22 @@ export class VaccinationService {
     return dose ?? missing();
   }
 
+  private validateAppointment(doses: VaccinationDose[], dose: VaccinationDose, date: string | null, birth: string) {
+    if (dose.administeredAt) invalid('已接种的剂次不可调整预约');
+    if (date && date < birth) invalid('预约日期不能早于出生日期');
+    if (date) for (const other of doses) {
+      const day = other.administeredAt ? localDay(other.administeredAt) : other.appointment && dateOnly(other.appointment);
+      if (day && ((other.number < dose.number && day > date) || (other.number > dose.number && day < date))) {
+        invalid('预约日期须符合各剂次的先后顺序');
+      }
+    }
+  }
+
   appointment(req: FamilyRequest, id: number, date: string | null) {
     return this.prisma.$transaction(async (db) => {
       const birth = await this.lockBaby(db, req.babyId);
       const dose = await this.findDose(db, req, id);
-      if (dose.administeredAt) invalid('已接种的剂次不可调整预约');
-      if (date && date < birth) invalid('预约日期不能早于出生日期');
-      if (date) for (const other of dose.plan.doses) {
-        const day = other.administeredAt ? localDay(other.administeredAt) : other.appointment && dateOnly(other.appointment);
-        if (day && ((other.number < dose.number && day > date) || (other.number > dose.number && day < date))) {
-          invalid('预约日期须符合各剂次的先后顺序');
-        }
-      }
+      this.validateAppointment(dose.plan.doses, dose, date, birth);
       await db.vaccinationDose.update({ where: { id }, data: { appointment: date ? new Date(date) : null } });
       await this.reschedule(db, dose.planId);
       return { id };

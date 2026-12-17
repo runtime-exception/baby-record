@@ -76,6 +76,7 @@
       </view>
     </view>
     <view wx:if="{{selected.version}}" class="center muted section">接种程序来源 · {{selected.version}}</view>
+    <button class="planManage" bindtap="managePlan" disabled="{{busy}}">管理疫苗计划</button>
   </block>
   <block wx:else>
     <view class="row configSearch"><input value="{{search}}" placeholder="搜索疫苗" bindinput="search" /></view>
@@ -95,7 +96,16 @@
 <view wx:if="{{babyId && !selected && !loading && !error}}" class="managementBar">
   <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加疫苗</button>
 </view>
-<view wx:if="{{editor === 'edit'}}" class="managementOverlay">
+<view wx:if="{{editor === 'actions'}}" class="managementOverlay">
+  <view class="managementBackdrop" bindtap="cancel"></view>
+  <view class="managementDialog planActions" aria-role="dialog" aria-label="管理疫苗计划">
+    <view class="muted center">{{babyName}} · {{selected.name}}</view>
+    <button bindtap="editPlan">编辑疫苗计划</button>
+    <button class="deletePlan" bindtap="deletePlan">删除疫苗计划</button>
+    <button class="cancelPlan" bindtap="cancel">取消</button>
+  </view>
+</view>
+<view wx:elif="{{editor === 'edit'}}" class="managementOverlay">
   <view class="managementBackdrop" bindtap="cancel"></view>
   <view class="managementDialog editSheet" aria-role="dialog" aria-label="修改接种记录">
     <view class="handle"></view>
@@ -125,7 +135,31 @@
       <text class="muted">{{babyName}}</text>
     </view>
     <scroll-view scroll-y class="managementBody vaccineEditor configEditor">
-      <block wx:if="{{editor === 'add'}}">
+      <block wx:if="{{editor === 'plan'}}">
+        <view class="muted">仅修改当前宝宝的计划，系统模板和已接种时间保持不变。</view>
+        <view class="field"><view class="fieldTitle">计划名称</view><input data-key="planDraft.name" value="{{planDraft.name}}" maxlength="80" disabled="{{busy}}" bindinput="field" /></view>
+        <view class="field">
+          <view class="row">
+            <view class="fieldTitle">接种总数</view>
+            <view class="countStepper">
+              <button aria-label="减少一剂" disabled="{{busy || planDraft.count <= planDraft.minimum}}" bindtap="adjustCount" data-step="-1">−</button>
+              <text>{{planDraft.count}} {{planDraft.oral ? '剂' : '针'}}</text>
+              <button aria-label="增加一剂" disabled="{{busy || planDraft.count >= 20}}" bindtap="adjustCount" data-step="1">＋</button>
+            </view>
+          </view>
+          <view class="muted">{{planDraft.count === 20 ? '已达 20 剂上限。' : planDraft.countHint}}</view>
+        </view>
+        <block wx:for="{{planDraft.appointments}}" wx:key="number">
+        <view class="field" wx:if="{{item.number <= planDraft.count}}">
+          <view class="fieldTitle">{{item.title}}预约日期{{item.doseId ? '' : '（新增）'}}</view>
+          <view class="row">
+            <picker mode="date" value="{{item.date}}" data-key="planDraft.appointments[{{index}}].date" disabled="{{busy}}" bindchange="field">{{item.date || '设置预约'}} ⌄</picker>
+            <button wx:if="{{item.date}}" class="textAction" data-index="{{index}}" disabled="{{busy}}" bindtap="clearPlanDate">清除</button>
+          </view>
+        </view>
+        </block>
+      </block>
+      <block wx:elif="{{editor === 'add'}}">
         <view class="row">
           <button class="textAction" data-key="" bindtap="chooseTemplate">常见疫苗</button>
           <button class="textAction" data-key="custom" bindtap="chooseTemplate">自定义疫苗</button>

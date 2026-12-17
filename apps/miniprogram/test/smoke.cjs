@@ -1167,3 +1167,99 @@ test('legacy dashboard resolves the booked first dose tomorrow without treating 
   assert.match(template, /data-id="{{item.id}}" bindtap="openVaccineReminder">详情/);
   assert.doesNotMatch(template, /全部计划|查看详情/);
 });
+
+test('delete vaccination confirms all records, guards against switching plans and clears the deep link', async (t) => {
+  const page = loadPage('vaccinations');
+  const babyId = '1234567890abcdef';
+  selectBaby(babyId);
+  const original = global.wx;
+  t.after(() => { global.wx = original; });
+  const selected = { id: 9, name: '测试疫苗', completed: 2 };
+  const other = { id: 10, name: '保留疫苗', completed: 0 };
+  page.setData({ id: 9, babyId, target: babyId, selected, plans: [selected, other] });
+  let modal;
+  global.wx = { ...original, showToast() {}, showModal(options) { modal = options; } };
+  const writes = [];
+  t.mock.method(require('../dist/lib/api.js'), 'api', async (...args) => writes.push(args));
+  t.mock.method(page, 'refresh', async () => {});
+  let pending = page.deletePlan();
+  assert.match(modal.content, /测试疫苗.*共 2 条.*无法恢复/);
+  modal.success({ confirm: false });
+  await pending;
+  pending = page.deletePlan();
+  page.setData({ selected: other });
+  modal.success({ confirm: true });
+  await pending;
+  assert.equal(writes.length, 0);
+  page.setData({ selected });
+  pending = page.deletePlan();
+  modal.success({ confirm: true });
+  await pending;
+  assert.deepEqual(writes, [['/vaccinations/9', 'DELETE', undefined, babyId]]);
+  assert.equal(page.data.selected, null);
+  assert.equal(page.data.target, '');
+  assert.deepEqual(page.data.visiblePlans, [other]);
+});
+
+test('vaccination management edits a draft and only submits changed pending dates', async (t) => {
+  const page = loadPage('vaccinations');
+  const babyId = '1234567890abcdef';
+  selectBaby(babyId);
+  const selected = { id: 7, name: '乙肝疫苗', completed: 1, doses: [
+    { id: 12, number: 1, administeredAt: '2025-02-01T02:15:00Z' },
+    { id: 13, number: 2, appointment: '2027-01-12' }, { id: 14, number: 3 },
+  ] };
+  page.setData({ selected, babyId });
+  page.managePlan();
+  assert.equal(page.data.editor, 'actions');
+  page.cancel();
+  assert.equal(page.data.editor, '');
+  page.managePlan();
+  page.editPlan();
+  const draft = page.data.planDraft;
+  assert.deepEqual(draft.appointments.map(item => item.doseId), [13, 14]);
+  draft.name = '宝宝乙肝计划';
+  draft.appointments[0].date = '';
+  assert.equal(selected.doses[1].appointment, '2027-01-12');
+  const writes = [];
+  t.mock.method(require('../dist/lib/api.js'), 'api', async (...args) => writes.push(args));
+  t.mock.method(page, 'refresh', async () => {});
+  const original = global.wx;
+  global.wx = { ...original, showToast() {} };
+  t.after(() => { global.wx = original; });
+  await page.save();
+  assert.deepEqual(writes, [['/vaccinations/7/plan', 'PATCH',
+    { name: draft.name, appointments: [{ doseId: 13, date: null }] }, babyId]]);
+});
+
+test('vaccination dose count appends at the end and protects recorded or booked doses', () => {
+  const page = loadPage('vaccinations');
+  const { vaccinationPlanChanges } = require('../dist/lib/shared.js');
+  const selected = { id: 8, name: '测试疫苗', doses: [
+    { id: 10, number: 1, administeredAt: '2025-02-01T02:15:00Z' },
+    { id: 11, number: 2, appointment: '2027-01-12' }, { id: 12, number: 3 },
+  ] };
+  const step = value => page.adjustCount({ currentTarget: { dataset: { step: value } } });
+  page.setData({ selected });
+  page.editPlan();
+  step(-1);
+  assert.equal(page.data.planDraft.count, 3);
+  step(1);
+  assert.equal(page.data.planDraft.count, 4);
+  assert.equal(page.data.planDraft.appointments.at(-1).title, '第 4 针');
+  assert.deepEqual(vaccinationPlanChanges(page.data.planDraft), {
+    name: selected.name, originalDoseCount: 3, doseCount: 4, addedAppointments: [{ date: null }], appointments: [],
+  });
+  step(-1);
+  assert.deepEqual(vaccinationPlanChanges(page.data.planDraft), { name: selected.name, appointments: [] });
+  selected.doses[0].administeredAt = null;
+  page.editPlan();
+  step(-1);
+  step(-1);
+  assert.equal(page.data.planDraft.count, 2);
+  assert.equal(page.data.planDraft.appointments[1].date, '2027-01-12');
+  step(1);
+  assert.equal(page.data.planDraft.appointments[2].doseId, 12);
+  for (let i = 0; i < 20; i++) step(1);
+  assert.equal(page.data.planDraft.count, 20);
+});

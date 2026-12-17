@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import { recordId, type FamilyRequest } from '../auth/family-scope';
-import { AdministerVaccinationDto, AppointmentDto, CreateVaccinationDto, PauseVaccinationDto, VaccinationPreferenceDto, VaccinationSubscribeDto } from './vaccination.dto';
+import { AdministerVaccinationDto, AppointmentDto, CreateVaccinationDto, EditVaccinationPlanDto, PauseVaccinationDto, VaccinationPreferenceDto, VaccinationSubscribeDto } from './vaccination.dto';
 import { VaccinationService } from './vaccination.service';
 
 @Controller('vaccinations')
@@ -15,6 +15,16 @@ export class VaccinationController {
 
   @Post()
   create(@Req() req: FamilyRequest, @Body() dto: CreateVaccinationDto) { return this.service.create(req, dto); }
+
+  @Patch(':id/plan')
+  editPlan(@Req() req: FamilyRequest, @Param('id') id: string, @Body() dto: EditVaccinationPlanDto) {
+    return this.service.editPlan(req, recordId(id), dto);
+  }
+
+  @Delete(':id')
+  deletePlan(@Req() req: FamilyRequest, @Param('id') id: string) {
+    return this.service.deletePlan(req, recordId(id));
+  }
 
   @Patch(':id')
   pause(@Req() req: FamilyRequest, @Param('id') id: string, @Body() dto: PauseVaccinationDto) {

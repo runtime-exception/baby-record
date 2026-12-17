@@ -1,9 +1,12 @@
 import { http } from '@/utils/request';
-import type { VaccinationSettings, VaccinationInput, VaccinationPlan, VaccinationTemplate } from '@baby-record/shared';
+import type { vaccinationPlanChanges, VaccinationSettings, VaccinationInput, VaccinationPlan, VaccinationTemplate } from '@baby-record/shared';
 
 const path = '/vaccinations';
 export const vaccinationApi = {
   list: () => http.get<VaccinationPlan[]>(path),
+  editPlan: (planId: number, data: ReturnType<typeof vaccinationPlanChanges>) =>
+    http.patch(path + '/' + planId + '/plan', data),
+  deletePlan: (planId: number) => http.delete(path + '/' + planId),
   templates: () => http.get<VaccinationTemplate[]>(path + '/templates'),
   create: (data: VaccinationInput) => http.post<{ id: number }>(path, data),
   preferences: (planId: number, data: Partial<VaccinationSettings>) => http.patch(path + '/' + planId + '/reminders', data),

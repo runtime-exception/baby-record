@@ -293,3 +293,66 @@ test('vaccination card resolves tomorrow on an older dashboard and opens its own
   await card.locator('header').getByText('详情 ›').click();
   await expect(page).toHaveURL(/profile\/vaccinations\?id=9$/);
 });
+
+test('vaccination deletion requires confirmation and returns to the remaining plans', async ({ page }) => {
+  await mockSession(page);
+  const plans = [8, 9].map(id => ({
+    id, name: id === 8 ? '测试疫苗' : '保留疫苗', completed: 1, next: null,
+    doses: [{ id: 100 + id, number: 1, oral: false, administeredAt: '2025-02-01T02:15:00Z' }],
+  }));
+  await page.route('**/api/v1/vaccinations', route => route.fulfill(response(plans)));
+  await page.route('**/api/v1/vaccinations/8', route => {
+    expect(route.request().method()).toBe('DELETE');
+    plans.shift();
+    return route.fulfill(response({ id: 8 }));
+  });
+  await page.goto('/profile/vaccinations?id=8');
+  const manage = page.getByRole('button', { name: '管理疫苗计划', exact: true });
+  const remove = page.getByRole('button', { name: '删除疫苗计划', exact: true });
+  await expect(remove).not.toBeVisible();
+  await manage.click();
+  await remove.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('测试疫苗');
+  await expect(dialog).toContainText('共 1 条');
+  await dialog.getByText('取消').click();
+  expect(plans).toHaveLength(2);
+  await manage.click();
+  await remove.click();
+  await dialog.getByText('确认删除').click();
+  await expect(page).toHaveURL(/profile\/vaccinations$/);
+  await expect(page.getByText('保留疫苗')).toBeVisible();
+  await expect(page.getByText('测试疫苗')).toHaveCount(0);
+  expect(plans).toHaveLength(1);
+});
+
+test('vaccination plan editor changes only the baby plan and pending appointments', async ({ page }) => {
+  await mockSession(page);
+  const plan = { id: 8, name: '测试疫苗', completed: 1, next: { doseId: 12, number: 2 }, doses: [
+    { id: 11, number: 1, administeredAt: '2025-02-01T02:15:00Z' },
+    { id: 12, number: 2, appointment: '2027-02-01' },
+  ] };
+  await page.route('**/api/v1/vaccinations', route => route.fulfill(response([plan])));
+  await page.route('**/api/v1/vaccinations/8/plan', route => {
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON()).toEqual({ name: '宝宝的计划', appointments: [{ doseId: 12, date: null }],
+      originalDoseCount: 2, doseCount: 3, addedAppointments: [{ date: '2027-04-02' }] });
+    plan.doses.push({ id: 13, number: 3, appointment: '2027-04-02' });
+    plan.name = '宝宝的计划';
+    plan.doses[1].appointment = undefined;
+    return route.fulfill(response({ id: 8 }));
+  });
+  await page.goto('/profile/vaccinations?id=8');
+  await page.getByRole('button', { name: '管理疫苗计划' }).click();
+  await page.getByRole('button', { name: '编辑疫苗计划' }).click();
+  await page.getByLabel('计划名称').fill('宝宝的计划');
+  await expect(page.locator('input[type=date]')).toHaveCount(1);
+  await page.getByRole('button', { name: '清除', exact: true }).click();
+  await expect(page.getByRole('button', { name: '减少一剂' })).toBeDisabled();
+  await page.getByRole('button', { name: '增加一剂' }).click();
+  await page.getByLabel('第 3 针预约日期（新增）').fill('2027-04-02');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByText('宝宝的计划', { exact: true })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '3');
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+});

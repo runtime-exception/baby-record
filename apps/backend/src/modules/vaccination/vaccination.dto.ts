@@ -21,6 +21,20 @@ export class AppointmentDto {
   @IsISO8601({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string | null;
 }
 
+class PlanAppointmentDto extends AppointmentDto {
+  @IsInt() @Min(1) doseId!: number;
+}
+
+export class EditVaccinationPlanDto {
+  @ValidateIf((_, value) => value !== undefined) @IsInt() @Min(1) @Max(20) doseCount?: number;
+  @ValidateIf((_, value) => value !== undefined) @IsInt() @Min(1) @Max(20) originalDoseCount?: number;
+  @ValidateIf((_, value) => value !== undefined) @IsArray() @ArrayMaxSize(19)
+  @ValidateNested({ each: true }) @Type(() => AppointmentDto) addedAppointments?: AppointmentDto[];
+  @IsString() @Matches(/\S/) @MaxLength(80) name!: string;
+  @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => PlanAppointmentDto)
+  appointments!: PlanAppointmentDto[];
+}
+
 export class PauseVaccinationDto {
   @IsBoolean() paused!: boolean;
 }

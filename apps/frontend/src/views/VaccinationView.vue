@@ -12,7 +12,7 @@ import { vaccinationApi } from '@/api/vaccinations';
 import { useBabyStore } from '@/stores/baby';
 import { fmtDate, fmtTime } from '@/utils/format';
 import {
-  VACCINATION_INTERVAL_UNITS, VACCINATION_CHECKLIST, vaccinationDetail, type VaccinationSettings, vaccinationDoseLabel,
+  VACCINATION_INTERVAL_UNITS, VACCINATION_CHECKLIST, vaccinationDetail, type VaccinationSettings, vaccinationDoseLabel, vaccinationDeleteMessage, vaccinationPlanChanges, vaccinationPlanDraft, adjustVaccinationCount,
   type VaccinationInterval, type VaccinationPlan, type VaccinationTemplate,
 } from '@baby-record/shared';
 
@@ -24,12 +24,15 @@ const editId = ref(0);
 const editDay = ref('');
 const editTime = ref('');
 const confirming = ref(false);
+const managing = ref(false);
+const planDraft = ref<ReturnType<typeof vaccinationPlanDraft> | null>(null);
+const deletingId = ref<number | null>(null);
 const record = computed(() => selected.value?.doses.find((item) => item.id === editId.value && item.administeredAt));
 const plans = ref<VaccinationPlan[]>([]);
 const templates = ref<VaccinationTemplate[]>([]);
 const query = ref('');
 const templateQuery = ref('');
-const editing = ref<'add' | 'appointment' | null>(null);
+const editing = ref<'plan' | 'add' | 'appointment' | null>(null);
 const templateKey = ref('');
 const name = ref('');
 const count = ref(1);
@@ -82,6 +85,8 @@ async function load() {
 }
 
 watch(() => baby.currentBaby?.id, () => {
+  managing.value = false;
+  deletingId.value = null;
   plans.value = [];
   editing.value = null;
   if (baby.currentBaby) void load();
@@ -129,7 +134,14 @@ async function save() {
   }
   busy.value = true;
   try {
-    if (editing.value === 'appointment' && appointment.value) {
+    if (editing.value === 'plan') {
+      const draft = planDraft.value;
+      if (!draft || draft.id !== selected.value?.id) return feedback.warning('计划已变更，请刷新后重试');
+      const changes = vaccinationPlanChanges(draft);
+      if (!changes.name) return feedback.warning('请输入计划名称');
+      await vaccinationApi.editPlan(draft.id, changes);
+      feedback.success('疫苗计划已更新');
+    } else if (editing.value === 'appointment' && appointment.value) {
       await vaccinationApi.appointment(appointment.value.id, date.value || null);
       feedback.success('预约日期已更新');
     } else {
@@ -149,6 +161,25 @@ async function save() {
     await load();
   } catch { /* 保留表单供重试。 */ }
   finally { busy.value = false; }
+}
+
+async function deletePlan() {
+  const plan = selected.value;
+  const babyId = baby.currentBaby?.id;
+  if (busy.value || !babyId || !plan || deletingId.value !== plan.id) return;
+  busy.value = true;
+  try {
+    await vaccinationApi.deletePlan(plan.id);
+    if (baby.currentBaby?.id !== babyId) return;
+    plans.value = plans.value.filter((item) => item.id !== plan.id);
+    if (Number(route.query.id) === plan.id) {
+      query.value = '';
+      await router.replace({ query: {} });
+    }
+    feedback.success('已删除疫苗计划');
+    await load();
+  } catch { /* 请求层提示。 */ }
+  finally { deletingId.value = null; busy.value = false; }
 }
 
 async function pause(plan: VaccinationPlan) {
@@ -271,6 +302,27 @@ async function updateRecord(remove = false) {
             </div>
           </section>
           <a v-if="selected.source" :href="selected.source" target="_blank" rel="noopener noreferrer" class="block text-center text-xs text-ios-secondary">接种程序来源 · {{ selected.version }}</a>
+          <button class="w-full rounded-2xl bg-ios-card py-3 text-sm text-ios-blue" :disabled="busy" @click="managing = true">管理疫苗计划</button>
+          <AppSheet :open="managing" title="管理疫苗计划" @close="managing = false">
+            <div class="space-y-3 px-5 text-center">
+              <p class="text-sm text-ios-secondary">{{ baby.currentBaby?.name }} · {{ selected.name }}</p>
+              <div class="divide-y divide-ios-separator rounded-2xl bg-ios-card">
+                <button class="block w-full py-3 text-ios-blue" @click="managing = false; planDraft = vaccinationPlanDraft(selected); editing = 'plan'">编辑疫苗计划</button>
+                <button class="block w-full py-3 text-red-500" @click="managing = false; deletingId = selected.id">删除疫苗计划</button>
+              </div>
+              <button class="w-full rounded-2xl bg-ios-card py-3 font-semibold" @click="managing = false">取消</button>
+            </div>
+          </AppSheet>
+          <Dialog :open="deletingId === selected.id" class="fixed inset-0 z-[100] grid place-items-center bg-black/40" @close="!busy && (deletingId = null)">
+            <DialogPanel class="w-80 max-w-[90vw] rounded-2xl bg-ios-card p-4" aria-label="删除疫苗计划">
+              <h3 class="text-center text-lg font-semibold">删除疫苗计划？</h3>
+              <p class="my-4 break-words text-sm text-ios-secondary">{{ vaccinationDeleteMessage(selected) }}</p>
+              <div class="grid grid-cols-2 divide-x divide-ios-separator border-t border-ios-separator pt-3">
+                <button class="text-ios-blue" :disabled="busy" @click="deletingId = null">取消</button>
+                <button class="font-semibold text-red-500" :disabled="busy" @click="deletePlan">确认删除</button>
+              </div>
+            </DialogPanel>
+          </Dialog>
         </template>
         <template v-else>
           <input v-model="query" type="search" placeholder="搜索疫苗" aria-label="搜索疫苗" class="w-full rounded-2xl bg-ios-card p-3" />
@@ -315,8 +367,29 @@ async function updateRecord(remove = false) {
           </Dialog>
         </div>
       </AppSheet>
-      <ManagementEditor :open="!!editing" :title="editing === 'add' ? '添加疫苗' : (appointment?.title ?? '') + '预约'" :busy="busy" :save-disabled="editing === 'add' && !templateKey" @cancel="closeEditor" @save="save">
-        <template v-if="editing === 'add'">
+      <ManagementEditor :open="!!editing" :title="editing === 'plan' ? '编辑疫苗计划' : editing === 'add' ? '添加疫苗' : (appointment?.title ?? '') + '预约'" :busy="busy" :save-disabled="editing === 'add' && !templateKey" @cancel="closeEditor" @save="save">
+        <template v-if="editing === 'plan' && planDraft">
+          <p class="text-sm text-ios-secondary">仅修改当前宝宝的计划，系统模板和已接种时间保持不变。</p>
+          <label class="block">计划名称
+            <input v-model="planDraft.name" maxlength="80" class="mt-1 w-full rounded-xl bg-ios-fill p-3" />
+          </label>
+          <div class="flex items-center justify-between">
+            <span>接种总数</span>
+            <div class="flex items-center gap-3">
+              <button type="button" class="size-10 rounded-xl bg-ios-fill text-xl text-ios-blue disabled:opacity-30" aria-label="减少一剂" :disabled="planDraft.count <= planDraft.minimum" @click="planDraft = adjustVaccinationCount(planDraft, -1)">−</button>
+              <strong class="min-w-10 text-center">{{ planDraft.count }} {{ planDraft.oral ? '剂' : '针' }}</strong>
+              <button type="button" class="size-10 rounded-xl bg-ios-fill text-xl text-ios-blue disabled:opacity-30" aria-label="增加一剂" :disabled="planDraft.count >= 20" @click="planDraft = adjustVaccinationCount(planDraft, 1)">＋</button>
+            </div>
+          </div>
+          <p class="text-xs text-ios-secondary">{{ planDraft.count === 20 ? '已达 20 剂上限。' : planDraft.countHint }}</p>
+          <div v-for="item in planDraft.appointments" v-show="item.number <= planDraft.count" :key="item.number" class="flex items-center justify-between gap-2">
+            <label class="flex flex-1 items-center justify-between">{{ item.title }}预约日期{{ item.doseId ? '' : '（新增）' }}
+              <input v-model="item.date" type="date" class="rounded-xl bg-ios-fill p-2" />
+            </label>
+            <button v-if="item.date" type="button" class="text-sm text-ios-blue" @click="item.date = ''">清除</button>
+          </div>
+        </template>
+        <template v-else-if="editing === 'add'">
           <div class="flex gap-3">
             <button type="button" class="rounded-xl bg-ios-fill p-2 text-sm" :aria-pressed="templateKey !== 'custom'" @click="templateKey = ''">常见疫苗</button>
             <button type="button" class="rounded-xl bg-ios-fill p-2 text-sm" :aria-pressed="templateKey === 'custom'" @click="templateKey = 'custom'; date = ''">自定义疫苗</button>

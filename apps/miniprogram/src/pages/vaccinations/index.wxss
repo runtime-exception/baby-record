@@ -56,3 +56,11 @@
 .document { display: flex; align-items: center; margin-top: 12rpx; font-size: 26rpx; }
 .document checkbox { transform: scale(.8); }
 .reminderBox + .doseActions { margin-top: 20rpx; }
+button.planManage { margin-top: 24rpx; width: 100%; padding: 24rpx; border-radius: 28rpx; font-size: 30rpx; background: var(--card); color: var(--accent); }
+.planActions button { margin: 0; width: 100%; padding: 28rpx 0; font-size: 32rpx; color: var(--accent); }
+.planActions button.deletePlan { border-top: 1rpx solid var(--line); border-radius: 0; color: #ee3946; }
+.planActions button.cancelPlan { margin-top: 12rpx; background: var(--input); color: inherit; border-radius: 24rpx; }
+.countStepper { display: flex; align-items: center; gap: 20rpx; }
+.countStepper text { min-width: 76rpx; text-align: center; font-weight: 600; }
+.countStepper button { width: 76rpx; height: 72rpx; line-height: 72rpx; margin: 0; padding: 0; background: var(--input); color: var(--accent); font-size: 38rpx; border-radius: 18rpx; }
+.countStepper button[disabled] { opacity: .35; }
