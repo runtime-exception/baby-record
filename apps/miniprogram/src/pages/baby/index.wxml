@@ -1,5 +1,5 @@
 <page-meta page-style="{{appearanceStyle}}" />
-<view class="screen detailScreen">
+<view class="welcome {{night ? 'night' : ''}}">
   <view class="detailHeader">
     <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
     <view class="heading">{{editing ? '编辑宝宝' : '添加宝宝'}}</view>
@@ -11,40 +11,50 @@
       <text class="babyIdValue" selectable>{{editing}}</text>
       <button class="textAction babyIdCopy" bindtap="copyId">复制</button>
     </view>
-    <view class="panel">
-      <text class="fieldTitle">姓名</text><input value="{{values.name}}" data-key="name" bindinput="field" placeholder="请输入宝宝姓名" />
-    </view>
-    <view class="panel">
-      <text class="fieldTitle">昵称</text><input value="{{values.nickname}}" data-key="nickname" bindinput="field" placeholder="选填" />
-    </view>
-    <view class="panel">
-      <text class="fieldTitle">性别</text>
-      <view class="segment">
-        <button class="{{gender === 'MALE' ? 'current' : ''}}" data-value="MALE" bindtap="setGender">男宝</button>
-        <button class="{{gender === 'FEMALE' ? 'current' : ''}}" data-value="FEMALE" bindtap="setGender">女宝</button>
+    <view class="welcomeCard basicCard">
+      <view class="groupTitle">基本信息</view>
+      <view class="formLine">宝宝姓名<input value="{{values.name}}" data-key="name" bindinput="field" placeholder-class="blank" placeholder="请输入姓名" /></view>
+      <view class="formLine">宝宝昵称<input value="{{values.nickname}}" data-key="nickname" bindinput="field" placeholder-class="blank" placeholder="选填" /></view>
+      <view class="formLine genderRow">
+        <text>性别</text>
+        <button class="{{gender === 'MALE' ? 'chosen' : ''}}" aria-pressed="{{gender === 'MALE'}}" data-value="MALE" bindtap="setGender">男宝</button>
+        <button class="{{gender === 'FEMALE' ? 'chosen' : ''}}" aria-pressed="{{gender === 'FEMALE'}}" data-value="FEMALE" bindtap="setGender">女宝</button>
+      </view>
+      <view class="formLine">出生日期
+        <picker mode="date" end="{{today}}" value="{{birthday || today}}" bindchange="setBirthday">
+          <view class="pickerValue {{birthday ? '' : 'blank'}}">{{birthday || '请选择日期'}}<view class="chevron"></view></view>
+        </picker>
       </view>
     </view>
-    <view class="panel">
-      <text class="fieldTitle">出生日期</text><picker mode="date" end="{{today}}" value="{{birthday}}" bindchange="setBirthday">{{birthday}}</picker>
+    <view class="welcomeCard birthCard">
+      <button class="birthToggle" bindtap="toggleBirth" aria-expanded="{{birthOpen}}">
+        <text class="groupTitle">出生信息</text><text class="blank">选填</text>
+        <view class="chevron {{birthOpen ? 'up' : 'down'}}"></view>
+      </button>
+      <block wx:if="{{birthOpen}}">
+        <view class="birthMetrics">
+          <view wx:for="{{measurements}}" wx:key="key">
+            <text>{{item.label}}</text>
+            <input type="digit" value="{{values[item.key]}}" data-key="{{item.key}}" bindinput="field" placeholder-class="blank" placeholder="{{item.placeholder}}" />
+          </view>
+        </view>
+        <view class="formLine hospital">出生医院<input value="{{values.birthHospital}}" data-key="birthHospital" bindinput="field" placeholder-class="blank" placeholder="选填" /></view>
+      </block>
     </view>
-    <view class="panel birthMetrics">
-      <view wx:for="{{measurements}}" wx:key="key">
-        <text class="fieldTitle">{{item.label}}</text>
-        <input type="digit" value="{{values[item.key]}}" data-key="{{item.key}}" bindinput="field" placeholder="{{item.placeholder}}" />
-      </view>
-    </view>
-    <view class="panel">
-      <text class="fieldTitle">出生医院</text><input value="{{values.birthHospital}}" data-key="birthHospital" bindinput="field" placeholder="选填" />
-    </view>
-    <view class="panel">
+    <view class="welcomeCard" wx:if="{{editing}}">
       <text class="fieldTitle">备注</text><textarea value="{{values.remark}}" data-key="remark" bindinput="field" placeholder="选填" />
     </view>
-    <view class="panel" wx:if="{{!editing}}">
-      <text class="fieldTitle">你与宝宝的关系</text>
-      <picker class="identityPicker" range="{{labels}}" bindchange="setRole">{{roleLabel || '请选择与宝宝的关系'}}</picker>
+    <view class="welcomeCard roleCard" wx:else>
+      <view class="formLine">与宝宝的关系
+        <picker range="{{labels}}" value="{{roleIndex}}" bindchange="setRole">
+          <view class="pickerValue {{roleLabel ? '' : 'blank'}}">{{roleLabel || '请选择'}}<view class="chevron"></view></view>
+        </picker>
+      </view>
     </view>
-    <button class="primary section saveBaby" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">{{editing ? '保存修改' : '添加宝宝'}}</button>
-    <button class="danger deleteBaby" wx:if="{{editing}}" bindtap="askDelete">删除宝宝</button>
+    <view class="footer">
+      <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">{{editing ? '保存修改' : '创建宝宝档案'}}</button>
+      <button class="danger deleteBaby" wx:if="{{editing}}" bindtap="askDelete">删除宝宝</button>
+    </view>
   </block>
   <view wx:if="{{deleteOpen}}" class="sheetBackdrop" bindtap="closeDelete">
     <view class="deleteSheet" catchtap="noop">

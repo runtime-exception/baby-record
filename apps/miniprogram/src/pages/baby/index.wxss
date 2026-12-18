@@ -1,11 +1,21 @@
-.babyIdRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16rpx; margin-top: 0; }
+@import "../../styles/welcome.wxss";
+.babyIdRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16rpx; margin: 0 0 24rpx; }
 .babyIdLabel { white-space: nowrap; }
 .babyIdValue { min-width: 0; overflow: hidden; font-size: calc(var(--font, 30rpx) - 8rpx); font-weight: 650; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 button.babyIdCopy { flex: none; justify-self: end; width: auto; margin: 0; padding: 8rpx 0 8rpx 8rpx; white-space: nowrap; }
-.birthMetrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16rpx; }
-.identityPicker { margin-top: 10rpx; }
-.birthMetrics input { padding-left: 12rpx; padding-right: 12rpx; }
-.saveBaby { width: 100%; padding: 26rpx 18rpx; background: var(--accent); }
+.basicCard { padding-bottom: 12rpx; }
+.basicCard .groupTitle { margin-bottom: 18rpx; }
+.welcome .genderRow { min-height: 106rpx; gap: 30rpx; }
+.genderRow text, .birthToggle .groupTitle { flex: 1; }
+.genderRow button { color: var(--hint); background: transparent; border: 2rpx solid #cfd2dc; border-radius: 20rpx; font-size: inherit; padding: 10rpx 0; width: 156rpx; }
+.genderRow button.chosen { background: var(--notice); border-color: var(--accent); color: var(--accent); }
+button.birthToggle { display: flex; align-items: center; gap: 24rpx; width: 100%; background: transparent; text-align: left; color: inherit; padding: 0; font-size: inherit; }
+.birthToggle .up { transform: rotate(225deg); }
+.birthToggle .down { transform: rotate(45deg); }
+.birthMetrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 30rpx; margin: 36rpx 0; font-size: var(--font); }
+.birthMetrics input { background: var(--soft); padding: 0 24rpx; border-radius: 24rpx; margin-top: 14rpx; }
+.hospital { border-top: 1rpx solid var(--line); margin-bottom: -18rpx; }
+.roleCard { padding-top: 14rpx; padding-bottom: 14rpx; }
 .deleteBaby { width: 100%; margin-top: 20rpx; color: #e5484d; background: #fff0f1; }
 .sheetBackdrop { position: fixed; z-index: 30; inset: 0; display: flex; align-items: flex-end; background: #16223372; }
 .deleteSheet { width: 100%; box-sizing: border-box; padding: 34rpx 34rpx calc(34rpx + env(safe-area-inset-bottom)); border-radius: 40rpx 40rpx 0 0; background: var(--card,#fff); }

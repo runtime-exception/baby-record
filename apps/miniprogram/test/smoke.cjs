@@ -72,13 +72,68 @@ test('onboarding offers binding below baby creation', (t) => {
   assert.ok(manifest.pages.includes('pages/family/index'));
   assert.ok(manifest.pages.includes('pages/baby/index'));
   const onboarding = readFileSync(join(root, 'pages/onboarding/index.wxml'), 'utf8');
-  assert.match(onboarding, /bindtap="add"[\s\S]*?添加宝宝[\s\S]*?bindtap="bindBaby"[\s\S]*?绑定宝宝/);
+  assert.match(onboarding, /bindtap="add"[\s\S]*?创建宝宝档案[\s\S]*?bindtap="bindBaby"[\s\S]*?加入已有档案/);
   const originalWx = global.wx;
   let target;
   global.wx = { ...originalWx, navigateTo: ({ url }) => { target = url; } };
   t.after(() => { global.wx = originalWx; });
   loadPage('onboarding').bindBaby();
   assert.equal(target, '/pages/family/index');
+});
+
+test('welcome illustrations are packaged and creation keeps collapsed measurements', async (t) => {
+  for (const file of ['baby.png', 'family.png', 'join.png', 'create.png', 'shield.svg']) {
+    assert.ok(existsSync(join(root, 'assets/welcome', file)));
+  }
+  const page = loadPage('baby');
+  const original = global.wx;
+  const lib = require('../dist/lib/api.js');
+  let submitted;
+  global.wx = { ...original, showToast() {}, switchTab() {} };
+  t.after(() => { global.wx = original; });
+  t.mock.method(lib, 'selectBaby', () => {});
+  t.mock.method(lib, 'api', async (url, method, body) => {
+    assert.equal(url, '/babies');
+    assert.equal(method, 'POST');
+    submitted = body;
+    return { id: '1234567890abcdef' };
+  });
+  page.setData({ ready: true, values: { name: '宝宝', birthWeight: '3.5' } });
+  page.setRole({ detail: { value: String(page.data.labels.indexOf('妈妈')) } });
+  page.toggleBirth();
+  assert.equal(page.data.birthOpen, false);
+  await page.submit();
+  assert.equal(submitted, undefined);
+  page.setGender({ currentTarget: { dataset: { value: 'FEMALE' } } });
+  await page.submit();
+  assert.equal(submitted, undefined);
+  page.setBirthday({ detail: { value: '2026-01-01' } });
+  await page.submit();
+  assert.equal(submitted.birthWeight, 3.5);
+  assert.equal(submitted.birthday, '2026-01-01');
+  assert.equal(submitted.role, 'MOM');
+  assert.equal(submitted.gender, 'FEMALE');
+});
+
+test('joining a family only pastes valid IDs and explains how to obtain one', (t) => {
+  const page = loadPage('family');
+  const original = global.wx;
+  let modal, clipboard;
+  global.wx = { ...original, showToast() {}, showModal: options => { modal = options; },
+    getClipboardData: options => { clipboard = options; } };
+  t.after(() => { global.wx = original; });
+  page.explainId();
+  assert.match(modal.content, /编辑宝宝.*复制/);
+  assert.equal(clipboard, undefined);
+  page.pasteId();
+  clipboard.success({ data: ' ABCDEF0123456789 ' });
+  assert.equal(page.data.babyId, 'abcdef0123456789');
+  page.pasteId();
+  clipboard.success({ data: '不相关的内容' });
+  assert.equal(page.data.babyId, 'abcdef0123456789');
+  page.pasteId();
+  clipboard.fail();
+  assert.equal(page.data.babyId, 'abcdef0123456789');
 });
 
 test('binding validates the ID and relationship, then submits one application and refreshes its status', async (t) => {

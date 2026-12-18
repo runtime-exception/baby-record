@@ -1,0 +1,31 @@
+.welcome {
+  --hint: #81838e;
+  --soft: #f3f4f8;
+  --notice: #e4efff;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: calc(var(--status-inset, 20px) + 8rpx) 22rpx calc(40rpx + env(safe-area-inset-bottom));
+  background: #eef2fb;
+  color: #080d20;
+  font-size: calc(var(--font) + 2rpx);
+}
+.welcome.night { --hint: #aaaab5; --soft: #282832; --notice: #162b49; background: var(--bg); color: var(--text); }
+.welcome .detailHeader { margin: 0 6rpx 36rpx; padding: 0 118rpx; }
+.welcome .detailHeader .heading { font-weight: 700; }
+.welcome .welcomeArt { display: block; width: 100%; height: 400rpx; margin: 0 auto; border-radius: 36rpx; }
+.welcome .slogan { text-align: center; font-size: calc(var(--font) + 23rpx); font-weight: 700; line-height: 1.35; margin: 20rpx 0 48rpx; }
+.welcomeCard { padding: 26rpx 34rpx; background: var(--card); border-radius: 34rpx; box-shadow: 0 6rpx 22rpx #20365b09; }
+.welcomeCard + .welcomeCard { margin-top: 32rpx; }
+.welcome .groupTitle { font-size: calc(var(--font) + 9rpx); line-height: 1.4; font-weight: 700; }
+.welcome .formLine { display: flex; align-items: center; gap: 20rpx; min-height: 92rpx; }
+.welcome .formLine + .formLine { border-top: 1rpx solid var(--line); }
+.welcome .blank { color: var(--hint); }
+.welcome .chevron { display: inline-block; width: 14rpx; height: 14rpx; border: solid currentColor; border-width: 0 4rpx 4rpx 0; transform: rotate(-45deg); color: var(--hint); margin-right: 6rpx; flex: none; }
+.welcome input, .welcome picker { background: transparent; padding: 0; min-width: 0; border-radius: 0; min-height: 0; font-size: inherit; }
+.welcome input { height: 80rpx; }
+.welcome .formLine input, .welcome .formLine picker { flex: 1; min-width: 0; text-align: right; }
+.welcome .pickerValue { display: flex; justify-content: flex-end; align-items: center; min-height: 90rpx; gap: 18rpx; }
+.welcome .footer { margin-top: auto; padding: 60rpx 8rpx 0; }
+.welcome button.primary { width: 100%; padding: 24rpx 12rpx; border-radius: 32rpx; font-weight: 650; font-size: calc(var(--font) + 8rpx); }

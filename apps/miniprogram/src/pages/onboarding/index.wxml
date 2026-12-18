@@ -1,31 +1,23 @@
 <page-meta page-style="{{appearanceStyle}}" />
-<view class="screen onboarding">
-  <view class="panel hero onboardingHero">
-    <view class="heroCopy">
-      <view class="heading">宝宝成长记录</view>
-      <view class="subtitle muted">添加或绑定宝宝，开始记录每天的成长。</view>
+<view class="welcome startPage {{night ? 'night' : ''}}">
+  <view class="detailHeader"><view class="heading">开始使用</view></view>
+  <image class="welcomeArt" src="/assets/welcome/baby.png" mode="aspectFit" aria-hidden="true" />
+  <view class="slogan">陪伴宝宝的每一步成长</view>
+  <button class="entryCard" hover-class="pressed" bindtap="add">
+    <image src="/assets/welcome/create.png" aria-hidden="true" />
+    <view class="entryCopy">
+      <view class="entryTitle">创建宝宝档案</view>
+      <view class="entryNote">首次使用，为宝宝新建档案</view>
     </view>
-    <view class="heroMark">👶</view>
-  </view>
-
-  <view class="onboardingActions">
-    <button class="onboardingAction" hover-class="actionPressed" bindtap="add">
-      <view class="actionIcon addIcon">＋</view>
-      <view class="actionBody">
-        <view class="actionTitle">添加宝宝</view>
-        <view class="actionCaption">新建宝宝档案，开始记录成长</view>
-      </view>
-      <view class="actionChevron">›</view>
-    </button>
-    <button class="onboardingAction" hover-class="actionPressed" bindtap="bindBaby">
-      <view class="actionIcon bindIcon">🔗</view>
-      <view class="actionBody">
-        <view class="actionTitle">绑定宝宝</view>
-        <view class="actionCaption">输入宝宝 ID，向管理员申请加入</view>
-      </view>
-      <view class="actionChevron">›</view>
-    </button>
-  </view>
-
-  <button class="logoutButton" hover-class="logoutPressed" bindtap="logout">退出登录</button>
+    <view class="chevron"></view>
+  </button>
+  <button class="entryCard" hover-class="pressed" bindtap="bindBaby">
+    <image src="/assets/welcome/join.png" aria-hidden="true" />
+    <view class="entryCopy">
+      <view class="entryTitle">加入已有档案</view>
+      <view class="entryNote">家人已创建档案，申请一起记录</view>
+    </view>
+    <view class="chevron"></view>
+  </button>
+  <view class="footer"><button class="logoutButton" bindtap="logout">退出登录</button></view>
 </view>
