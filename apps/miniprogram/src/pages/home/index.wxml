@@ -1,5 +1,12 @@
 <page-meta page-style="{{appearanceStyle}}{{switcherOpen || showAllergy ? ';overflow:hidden' : ''}}" />
 <view class="screen tabScreen">
+  <view wx:if="{{guest}}" class="panel center">
+    <view class="heading">宝宝成长记录</view>
+    <view class="subtitle">记录喂养、睡眠、护理和成长。登录后可保存宝宝档案和记录。</view>
+    <button class="primary section" bindtap="openSetup" data-intent="create">创建宝宝档案</button>
+    <button class="section" bindtap="openSetup" data-intent="bind">关联宝宝档案</button>
+    <button class="plain section" bindtap="openLogin">已有账号，直接登录</button>
+  </view>
   <view wx:if="{{loading && !baby}}" class="empty">加载中…</view>
   <button wx:if="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
   <block wx:if="{{baby}}">

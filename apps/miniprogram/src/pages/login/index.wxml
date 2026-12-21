@@ -2,7 +2,8 @@
 <view class="screen center">
   <view class="panel" style="margin-top:18vh">
     <view class="value">👶</view><view class="heading">宝宝成长记录</view>
-    <view class="subtitle">与你的家人一起记录宝宝成长</view>
+    <view class="subtitle">登录后可保存和查看你的宝宝记录</view>
     <button class="primary section" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">微信登录</button>
+    <button class="section" bindtap="cancel">取消</button>
   </view>
 </view>

@@ -1,6 +1,6 @@
 import { applyAppearance } from './appearance';
 import type { DailyRecords, GrowthRecordVo, PaginatedResult } from '@baby-record/shared';
-import { api, babyContext, explain, report } from './api';
+import { api, babyContext, explain, hasSession, openLogin, report } from './api';
 import { confirm, dateString } from './format';
 import { openRecord, recordKinds, recordOptions, timeline, type RecordKind, type TimelineItem } from './timeline';
 
@@ -24,7 +24,7 @@ export function registerHistory(isRecordTab: boolean) {
   Page({
     data: { filters: recordKinds, selectedKinds: [] as RecordKind[], draftKinds: {} as Partial<Record<RecordKind, boolean>>, filterOpen: false,
       startDate: dateString(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), endDate: dateString(),
-      today: dateString(), records: [] as TimelineItem[], filtered: [] as (TimelineItem & { dateLabel: string })[], loading: false, error: '', detail: null as TimelineItem | null,
+      today: dateString(), records: [] as TimelineItem[], filtered: [] as (TimelineItem & { dateLabel: string })[], loading: false, error: '', guest: false, detail: null as TimelineItem | null,
       recordOptions, typeMounted: false, typeOpen: false, typeStyle: '', formEntry: '', formOpen: false, formStyle: '' },
     active: 0,
     customDates: false,
@@ -122,10 +122,16 @@ export function registerHistory(isRecordTab: boolean) {
       });
     },
     async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
+    openLogin,
     async refresh() {
       const request = ++this.active;
       const { startDate, endDate } = this.data;
-      this.setData({ loading: true, error: '', detail: null });
+      const guest = isRecordTab && !hasSession();
+      this.setData({ guest, loading: !guest, error: '', detail: null });
+      if (guest) {
+        this.setData({ records: [], filtered: [] });
+        return;
+      }
       try {
         const baby = (await babyContext())?.baby;
         if (!baby || request !== this.active) return;

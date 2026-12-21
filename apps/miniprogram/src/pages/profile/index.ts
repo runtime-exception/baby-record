@@ -1,6 +1,6 @@
 import { applyAppearance, getAppearance, setAppearance, type ThemeMode, type UiTheme } from '../../lib/appearance';
 import { USER_ROLE_LABELS, GENDER_LABELS, type DashboardData, type MemberBaby } from '@baby-record/shared';
-import { api, avatarSource, babyContext, explain, isCurrentBaby, logout, report, revision, selectBaby, uploadAvatar } from '../../lib/api';
+import { api, avatarSource, babyContext, explain, hasSession, isCurrentBaby, logout, openLogin, report, revision, selectBaby, uploadAvatar } from '../../lib/api';
 import { avatarCover, prepareAvatar } from '../../lib/avatar';
 
 const config = [
@@ -149,6 +149,7 @@ Page({
     stackBottom: 0,
     stackCards: [] as StackCard[],
     error: '',
+    guest: false,
     config,
     switcherOpen: false,
     switcherExpanded: false,
@@ -213,9 +214,15 @@ Page({
       wx.stopPullDownRefresh();
     }
   },
+  openLogin,
   async refresh() {
     const request = ++this.active;
-    this.setData({ error: '' });
+    const guest = !hasSession();
+    this.setData({ guest, error: '' });
+    if (guest) {
+      this.setData({ baby: null, list: [] });
+      return;
+    }
     try {
       const context = await babyContext();
       const baby = context?.baby;

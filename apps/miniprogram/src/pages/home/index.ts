@@ -1,7 +1,7 @@
 import { resolveVaccinationReminders, vaccinationReminders, type VaccinationPlan } from '@baby-record/shared';
 import { applyAppearance } from '../../lib/appearance';
 import { GENDER_LABELS, type DashboardData, type MemberBaby, getTempStatus } from '@baby-record/shared';
-import { api, avatarSource, babyContext, explain, selectBaby } from '../../lib/api';
+import { api, avatarSource, babyContext, explain, hasSession, openLogin, selectBaby } from '../../lib/api';
 import { duration, timeString } from '../../lib/format';
 import { openRecord } from '../../lib/timeline';
 
@@ -117,7 +117,7 @@ function dashboardCards(summary: DashboardData) {
 Page({
   data: {
     vaccineAlerts: vaccinationReminders([]),
-    baby: null as MemberBaby | null, avatar: '', quick: homeShortcuts, error: '', loading: true,
+    baby: null as MemberBaby | null, avatar: '', quick: homeShortcuts, error: '', loading: true, guest: false,
     cards: [] as ReturnType<typeof dashboardCards>, summary: null as DashboardData | null,
     growth: '', introPadding: DEFAULT_INTRO_PADDING, allergyHeadline: '', showAllergy: false,
     list: [] as MemberBaby[], switcherOpen: false, switcherExpanded: false,
@@ -144,9 +144,19 @@ Page({
     this.switcherRevision++;
   },
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
+  openLogin,
+  openSetup(event: WxEvent) {
+    const intent = event.currentTarget.dataset.intent === 'bind' ? 'bind' : 'create';
+    openLogin('onboarding', 'intent=' + intent);
+  },
   async refresh() {
     const request = ++this.active;
-    this.setData({ loading: true, error: '' });
+    const guest = !hasSession();
+    this.setData({ guest, loading: !guest, error: '' });
+    if (guest) {
+      this.setData({ baby: null, list: [], summary: null, cards: [], vaccineAlerts: vaccinationReminders([]) });
+      return;
+    }
     try {
       const context = await babyContext();
       const baby = context?.baby;

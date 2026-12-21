@@ -1,7 +1,11 @@
 <page-meta page-style="{{appearanceStyle}}" />
 <view class="screen tabScreen">
   <view class="pageIntro"><view class="heading">我的</view><view class="subtitle">宝宝档案与设置</view></view>
-  <button class="error" wx:if="{{error}}" bindtap="refresh">{{error}} · 点击重试</button>
+  <view wx:if="{{guest}}" class="panel center">
+    <view class="subtitle">登录后可管理宝宝档案。</view>
+    <button class="primary section" bindtap="openLogin">登录</button>
+  </view>
+  <button class="error" wx:elif="{{error}}" bindtap="refresh">{{error}} · 点击重试</button>
   <view class="empty" wx:elif="{{!baby}}">正在加载宝宝档案…</view>
   <block wx:if="{{baby}}">
     <view class="babyStack" style="padding-bottom: {{stackBottom}}rpx;">
@@ -63,6 +67,8 @@
       <text class="profileIcon">📅</text>
       <view class="profileName"><view class="itemTitle">定时任务</view><view class="muted">每天自动添加补剂和辅食记录</view></view><text class="muted">›</text>
     </view>
+  </block>
+  <block wx:if="{{guest || baby}}">
     <view class="sectionCaption profileCaption">外观</view>
     <view class="panel appearancePanel">
       <view class="muted">界面主题</view>
@@ -77,6 +83,8 @@
       </view></view>
       <view class="row line"><text>老年人模式</text><switch checked="{{appearance.senior}}" color="#007aff" bindchange="senior" /></view>
     </view>
+  </block>
+  <block wx:if="{{baby}}">
     <view class="panel"><view class="title">出生信息</view>
       <view class="row line"><text>体重</text><text>{{baby.birthWeight || '—'}} kg</text></view>
       <view class="row line"><text>身高</text><text>{{baby.birthHeight || '—'}} cm</text></view>
@@ -85,7 +93,7 @@
       <view class="row line"><text>备注</text><text>{{baby.remark || '—'}}</text></view>
     </view>
   </block>
-  <button class="danger section logoutButton" bindtap="logout">退出登录</button>
+  <button wx:if="{{!guest}}" class="danger section logoutButton" bindtap="logout">退出登录</button>
   <view
     wx:if="{{switcherOpen}}"
     class="stackSwitcherBackdrop {{switcherExpanded ? 'visible' : ''}}"

@@ -1,7 +1,11 @@
 <page-meta page-style="{{appearanceStyle}}" />
 <view class="screen tabScreen">
   <view class="pageIntro"><view class="heading">统计</view><view class="subtitle">宝宝成长趋势</view></view>
-  <view class="panel">
+  <view wx:if="{{guest}}" class="panel center">
+    <view class="subtitle">登录后可查看宝宝的记录统计和成长趋势。</view>
+    <button class="primary section" bindtap="openLogin">登录</button>
+  </view>
+  <view wx:else class="panel">
     <view class="segment">
       <button wx:for="{{options}}" wx:key="value" class="{{range === item.value ? 'current' : ''}}" data-range="{{item.value}}" bindtap="chooseRange">{{item.label}}</button>
     </view>

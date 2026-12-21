@@ -15,7 +15,7 @@ global.wx = {
   login: ({ success }) => success({ code: 'wx-code' }),
   request: (options) => requests.push(options),
 };
-const { api, babyContext, login, selectBaby } = require('../dist/lib/api.js');
+const { api, babyContext, login, selectBaby, clearSession } = require('../dist/lib/api.js');
 const { avatarCover, avatarCropSource, prepareAvatar } = require('../dist/lib/avatar.js');
 const respond = (request, data, code = 0) => request.success({ statusCode: 200, data: { code, data } });
 
@@ -79,6 +79,19 @@ test('onboarding offers binding below baby creation', (t) => {
   t.after(() => { global.wx = originalWx; });
   loadPage('onboarding').bindBaby();
   assert.equal(target, '/pages/family/index');
+});
+
+test('guest home keeps browsing available and requires an explicit action before setup login', (t) => {
+  const page = loadPage('home');
+  const originalWx = global.wx;
+  let target;
+  global.wx = { ...originalWx, navigateTo: ({ url }) => { target = url; } };
+  t.after(() => { global.wx = originalWx; });
+  page.setData({ guest: true });
+  page.openSetup({ currentTarget: { dataset: { intent: 'create' } } });
+  assert.equal(target, '/pages/login/index?next=onboarding&intent=create');
+  page.openSetup({ currentTarget: { dataset: { intent: 'bind' } } });
+  assert.equal(target, '/pages/login/index?next=onboarding&intent=bind');
 });
 
 test('welcome illustrations are packaged and creation keeps collapsed measurements', async (t) => {
@@ -244,6 +257,120 @@ test('the home baby header reserves space using the current WeChat menu button p
   menuLeft = 280;
   home.onResize();
   assert.equal(home.data.introPadding, '84px');
+});
+
+test('signed-out tabs stay open without fetching private data and offer an optional login', async (t) => {
+  clearSession();
+  const originalWx = global.wx;
+  const loginLinks = [];
+  global.wx = {
+    ...originalWx,
+    navigateTo: ({ url }) => loginLinks.push(url),
+    reLaunch: ({ url }) => assert.fail('A guest tab redirected to ' + url),
+    request: () => assert.fail('A guest tab requested private data'),
+    getWindowInfo: () => ({ statusBarHeight: 24 }),
+    setTabBarStyle: () => {},
+  };
+  t.after(() => { global.wx = originalWx; });
+  for (const name of ['home', 'history', 'statistics', 'profile']) {
+    const page = loadPage(name);
+    page.onShow();
+    await Promise.resolve();
+    assert.equal(page.data.guest, true, name);
+    assert.equal(page.data.error, '', name);
+    const template = templateWithIncludes(join(root, 'pages', name, 'index.wxml'));
+    assert.match(template, /bindtap="openLogin"/, name);
+    page.openLogin();
+    assert.equal(loginLinks.pop(), '/pages/login/index');
+  }
+});
+
+test('login cancel returns to the previous page or to the guest homepage from a direct launch', (t) => {
+  const originalWx = global.wx;
+  const calls = [];
+  let hasPrevious = true;
+  global.wx = {
+    ...originalWx,
+    navigateBack: ({ fail }) => { calls.push('back'); if (!hasPrevious) fail(); },
+    switchTab: ({ url }) => calls.push(url),
+  };
+  t.after(() => { global.wx = originalWx; });
+  const template = readFileSync(join(root, 'pages/login/index.wxml'), 'utf8');
+  const cancelButton = template.match(/<button[^>]*bindtap="cancel"[^>]*>取消<\/button>/)?.[0];
+  assert.ok(cancelButton);
+  assert.doesNotMatch(cancelButton, /\bdisabled\b/);
+  const page = loadPage('login');
+  page.cancel();
+  assert.deepEqual(calls, ['back']);
+
+  hasPrevious = false;
+  const direct = loadPage('login');
+  direct.onLoad({ scene: '1234567890abcdef1234567890abcdef' });
+  direct.cancel();
+  assert.deepEqual(calls, ['back', 'back', '/pages/home/index']);
+});
+
+test('cancelling or returning during login ignores the pending WeChat or backend result', async (t) => {
+  clearSession();
+  const originalWx = global.wx;
+  let wxLogin;
+  let authRequest;
+  let back = 0;
+  global.wx = {
+    ...originalWx,
+    login: (options) => { wxLogin = options; },
+    request: (options) => { authRequest = options; },
+    navigateBack: () => { back++; },
+    reLaunch: ({ url }) => assert.fail('Cancelled login navigated to ' + url),
+    showToast: ({ title }) => assert.fail('Cancelled login displayed ' + title),
+  };
+  t.after(() => { global.wx = originalWx; });
+  const page = loadPage('login');
+  const pendingCode = page.submit();
+  page.cancel();
+  wxLogin.success({ code: 'late-code' });
+  await pendingCode;
+  assert.equal(back, 1);
+  assert.equal(authRequest, undefined);
+
+  const second = loadPage('login');
+  const pendingAuth = second.submit();
+  wxLogin.success({ code: 'wx-code' });
+  await Promise.resolve();
+  assert.ok(authRequest.url.endsWith('/auth/wechat'));
+  second.onUnload();
+  respond(authRequest, { token: 'late-session' });
+  await pendingAuth;
+  assert.ok(!storage.has('baby-record:wechat-session'));
+});
+
+test('successful login preserves home, web confirmation, and expiry destinations', async (t) => {
+  const originalWx = global.wx;
+  let destination;
+  global.wx = {
+    ...originalWx,
+    request: (request) => {
+      assert.ok(request.url.endsWith('/auth/wechat'));
+      respond(request, { token: 'fixture-session' });
+    },
+    reLaunch: ({ url }) => { destination = url; },
+  };
+  t.after(() => { global.wx = originalWx; clearSession(); });
+  const scene = '1234567890abcdef1234567890abcdef';
+  const expiryBaby = '1234567890abcdef';
+  for (const [query, expected] of [
+    [{}, '/pages/home/index'],
+    [{ scene }, '/pages/web-login/index?scene=' + scene],
+    [{ expiryBaby }, '/pages/opened-items/index?babyId=' + expiryBaby],
+    [{ next: 'onboarding', intent: 'bind' }, '/pages/family/index'],
+    [{ next: 'onboarding', intent: 'create' }, '/pages/baby/index'],
+  ]) {
+    const page = loadPage('login');
+    page.onLoad(query);
+    await page.submit();
+    assert.equal(destination, expected);
+    assert.equal(storage.get('baby-record:wechat-session'), 'fixture-session');
+  }
 });
 
 test('login stores the bearer session and switching babies discards earlier responses', async () => {
