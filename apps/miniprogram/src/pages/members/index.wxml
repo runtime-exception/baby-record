@@ -1,18 +1,47 @@
 <page-meta page-style="{{appearanceStyle}}" />
-<view class="screen detailScreen">
+<view class="screen detailScreen family {{dark ? 'night' : ''}}">
   <view class="detailHeader">
     <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
     <view class="heading">家庭成员</view>
   </view>
-  <view class="panel" wx:if="{{!members.length}}">暂无成员</view>
-  <view class="panel" wx:for="{{members}}" wx:key="accountId">
-    <view class="row"><view class="title">{{item.title}}</view><text class="muted">{{item.isAdmin ? '管理员' : item.status === 'PENDING' ? '等待审批' : '成员'}}</text></view>
-    <view class="chips" wx:if="{{admin && !item.isAdmin}}">
-      <block wx:if="{{item.status === 'PENDING'}}">
-        <button disabled="{{busy}}" data-account="{{item.accountId}}" data-status="APPROVED" bindtap="change">批准</button>
-        <button class="danger" disabled="{{busy}}" data-account="{{item.accountId}}" data-status="REJECTED" bindtap="change">拒绝</button>
-      </block>
-      <button wx:else class="danger" disabled="{{busy}}" data-account="{{item.accountId}}" data-status="REMOVED" bindtap="change">移除</button>
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <button wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
+  <view wx:elif="{{!babyId}}" class="empty">暂无家庭成员</view>
+  <block wx:else>
+    <view class="summary">
+      <view class="babyName">👶🏻 当前宝宝档案：{{babyName}}（{{age}}）</view>
+      <view class="note">已关联 {{count}} 位家庭成员，共同记录宝宝成长</view>
     </view>
-  </view>
+    <view class="member" wx:for="{{members}}" wx:key="accountId">
+      <image class="portrait" src="{{item.avatar}}" mode="aspectFit" aria-hidden="true" />
+      <view class="identity">
+        <view class="title">{{item.title}}</view>
+        <view class="note">{{item.subtitle}}</view>
+      </view>
+      <view class="actions">
+        <view wx:if="{{item.isAdmin}}" class="badge admin"><view class="crown" aria-hidden="true"></view>管理员</view>
+        <block wx:elif="{{item.status === 'PENDING'}}">
+          <text class="badge pending">待审批</text>
+          <view wx:if="{{admin}}" class="review">
+            <button disabled="{{busy}}" data-account="{{item.accountId}}" data-status="APPROVED" bindtap="change">批准</button>
+            <button class="remove" disabled="{{busy}}" data-account="{{item.accountId}}" data-status="REJECTED" bindtap="change">拒绝</button>
+          </view>
+        </block>
+        <block wx:else>
+          <text class="badge">成员</text>
+          <button wx:if="{{admin}}" class="remove" aria-label="移除{{item.title}}" disabled="{{busy}}" data-account="{{item.accountId}}" data-status="REMOVED" bindtap="change">移除</button>
+        </block>
+      </view>
+    </view>
+    <view wx:if="{{members.length <= 2}}" class="welcome">
+      <image class="familyArt" src="/assets/members/family.jpg" mode="aspectFit" aria-hidden="true" />
+      <view class="slogan">陪伴宝宝的每一步成长</view>
+      <view class="caption">全家共同见证宝宝成长点滴</view>
+      <view class="benefits">✓ 共同管理档案 · ✓ 记录日常成长 · ✓ 实时数据同步</view>
+    </view>
+    <view wx:else class="compact">
+      <view>🤍 全家共同记录 · 留住{{babyName}}的成长点滴</view>
+      <view class="note">✓ 共同记录　✓ 实时同步　✓ 亲情守护</view>
+    </view>
+  </block>
 </view>

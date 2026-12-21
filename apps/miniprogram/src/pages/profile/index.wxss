@@ -126,6 +126,7 @@ button.switchClose { width: auto; padding: 6rpx 0; color: var(--muted); backgrou
 .profileItem { display: flex; align-items: center; gap: 20rpx; box-sizing: border-box; min-height: 104rpx; margin-top: 0; margin-bottom: 16rpx; padding: 22rpx 30rpx; background: #fff; border-radius: 32rpx; box-shadow: 0 4rpx 18rpx rgba(29,57,94,.06); }
 .profileItem .muted { margin-top: 5rpx; }
 .profileIcon { display: grid; width: 80rpx; height: 80rpx; place-items: center; border-radius: 50%; flex: none; background: #4286ef20; font-size: 40rpx; }
+.familyRoleAvatar { display: block; background: var(--card, #fff); }
 .itemTitle { font-size: calc(var(--font, 30rpx) - 2rpx); font-weight: 650; }
 .profileItem .textAction { flex: none; width: 150rpx; justify-content: flex-end; white-space: nowrap; }
 .appearanceSegment { margin-top: 12rpx; }

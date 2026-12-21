@@ -212,7 +212,7 @@ Page({
     const { id, dose } = event.currentTarget.dataset;
     wx.navigateTo({ url: '/pages/record/index?kind=vaccination&plan=' + Number(id) + '&pending=' + Number(dose) });
   },
-  openExpiry() { wx.navigateTo({ url: '/pages/opened-items/index' }); },
+  openExpiry() { wx.navigateTo({ url: '/pages/opened-items/index?filter=expired' }); },
   async openSwitcher() {
     const { list, switcherOpen } = this.data;
     if (!list.length || switcherOpen) return;

@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 
 interface Claim { item_id: number; account_id: number }
-interface Delivery { name: string; expires_at: Date; baby_id: string; open_id: string; attempts: number }
+interface Delivery { name: string; expires_at: Date; remind_at: Date | null; baby_id: string; open_id: string; attempts: number }
 
 @Injectable()
 export class ExpiryNotifier implements OnApplicationBootstrap, OnModuleDestroy {
@@ -45,8 +45,9 @@ export class ExpiryNotifier implements OnApplicationBootstrap, OnModuleDestroy {
             JOIN baby_member m ON m.baby_id = i.baby_id AND m.account_id = s.account_id
             JOIN account a ON a.id = s.account_id
             WHERE s.status = 'PENDING' AND s.template_id = ${template} AND s.retry_at <= NOW()
-              AND i.expires_at <= NOW() AND m.status = 'APPROVED' AND a.app_id = ${this.config.get<string>('auth.wechatAppId')}
-            ORDER BY i.expires_at, s.item_id, s.account_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED
+              AND COALESCE(s.remind_at, i.expires_at) <= NOW()
+              AND m.status = 'APPROVED' AND a.app_id = ${this.config.get<string>('auth.wechatAppId')}
+            ORDER BY COALESCE(s.remind_at, i.expires_at), s.item_id, s.account_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED
           ) UPDATE expiry_subscription s SET status = 'SENDING', retry_at = NOW()
             FROM due WHERE s.item_id = due.item_id AND s.account_id = due.account_id
             RETURNING s.item_id, s.account_id`;
@@ -61,12 +62,12 @@ export class ExpiryNotifier implements OnApplicationBootstrap, OnModuleDestroy {
   private async deliver(claim: Claim, template: string) {
     await this.prisma.$transaction(async (db) => {
       const [row] = await db.$queryRaw<Delivery[]>`
-        SELECT i.name, i.expires_at, i.baby_id, a.open_id, s.attempts
+        SELECT i.name, i.expires_at, s.remind_at, i.baby_id, a.open_id, s.attempts
         FROM opened_item i JOIN expiry_subscription s ON s.item_id = i.id
         JOIN account a ON a.id = s.account_id
         JOIN baby_member m ON m.baby_id = i.baby_id AND m.account_id = s.account_id
         WHERE s.item_id = ${claim.item_id} AND s.account_id = ${claim.account_id} AND s.status = 'SENDING'
-          AND s.template_id = ${template} AND i.expires_at <= NOW() AND m.status = 'APPROVED'
+          AND s.template_id = ${template} AND COALESCE(s.remind_at, i.expires_at) <= NOW() AND m.status = 'APPROVED'
         FOR UPDATE OF i, m, s`;
       if (!row) return;
       const nameKey = this.config.get<string>('WECHAT_EXPIRY_NAME_KEY') || 'thing1';
@@ -76,7 +77,7 @@ export class ExpiryNotifier implements OnApplicationBootstrap, OnModuleDestroy {
         timeZone: this.config.get<string>('app.timeZone') || 'Asia/Shanghai',
       }).format(row.expires_at);
       const code = await this.auth.sendSubscription(row.open_id, template,
-        'pages/opened-items/index?babyId=' + row.baby_id, {
+        'pages/opened-items/index?babyId=' + row.baby_id + (row.remind_at ? '&filter=all' : ''), {
           [nameKey]: { value: Array.from(row.name).slice(0, 20).join('') }, [timeKey]: { value: time },
         }).catch(() => null);
       const attempts = row.attempts + 1;

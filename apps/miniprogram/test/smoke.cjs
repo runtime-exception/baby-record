@@ -175,6 +175,41 @@ test('binding validates the ID and relationship, then submits one application an
   assert.ok(notices.includes('申请已提交'));
 });
 
+test('family cards map six portraits, count approved members and confirm removal', async (t) => {
+  const page = loadPage('members');
+  const lib = require('../dist/lib/api.js');
+  const baby = { id: 'sample', nickname: '麦麦', age: { years: 1, months: 2 }, membership: { isAdmin: true } };
+  const members = ['DAD', 'MOM', 'GRANDPA_P', 'GRANDMA_P', 'GRANDMA_M', 'GRANDPA_M'].map((role, index) => ({
+    accountId: index + 1, name: '', role, isAdmin: index === 0, status: index === 5 ? 'PENDING' : 'APPROVED',
+  }));
+  t.mock.method(lib, 'babyContext', async () => ({ baby }));
+  t.mock.method(lib, 'isCurrentBaby', id => id === baby.id);
+  const writes = [];
+  t.mock.method(lib, 'api', async (path, method = 'GET') => {
+    if (method === 'GET') return members;
+    writes.push([path, method]);
+  });
+  let accepted = false;
+  t.mock.method(require('../dist/lib/format.js'), 'confirm', async () => accepted);
+  await page.refresh();
+  assert.equal(page.data.age, '1岁2个月');
+  assert.equal(page.data.count, 5);
+  assert.deepEqual(page.data.members.map(row => row.title), ['爸爸', '妈妈', '爷爷', '奶奶', '姥姥', '姥爷']);
+  const portraits = new Set(page.data.members.map(row => row.avatar));
+  assert.equal(portraits.size, 6);
+  for (const asset of [...portraits, '/assets/members/family.jpg']) {
+    assert.ok(readFileSync(join(root, asset)).length < 200000);
+  }
+  const remove = account => page.change({ currentTarget: { dataset: { account, status: 'REMOVED' } } });
+  await remove(2);
+  accepted = true;
+  await remove(1);
+  await remove(6);
+  assert.deepEqual(writes, []);
+  await remove(2);
+  assert.deepEqual(writes, [['/family/sample/members/2', 'DELETE']]);
+});
+
 test('record filtering applies multiple categories only on confirmation and can return to all records', () => {
   const template = templateWithIncludes(join(root, 'pages/history/index.wxml'));
   assert.match(template, /bindtap="openFilters">筛选/);
@@ -668,26 +703,50 @@ test('only an accepted grant subscribes the tapped item for the selected baby', 
   require(path);
   global.wx = { ...originalWx, requestSubscribeMessage: (options) => { prompt = options; }, showToast() {} };
   selectBaby('1234567890abcdef');
-  Object.assign(page.data, { babyId: '1234567890abcdef', templateId: 'fixture', items: [{ id: 7, canSubscribe: true }] });
+  const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+  const item = { id: 7, canSubscribe: true, supportsScheduling: true, expiresAt, remindAt: null };
+  Object.assign(page.data, { babyId: '1234567890abcdef', templateId: 'fixture', items: [item] });
   page.setData = (patch) => Object.assign(page.data, patch);
   t.mock.method(page, 'refresh', async () => {});
   const tap = { currentTarget: { dataset: { id: 7 } } };
-  const declined = page.subscribe(tap);
+  page.openReminder(tap);
+  assert.equal(page.data.reminderDays, 3);
+  assert.equal(page.data.reminderTime, '08:00');
+  const declined = page.subscribe();
   assert.deepEqual(prompt.tmplIds, ['fixture']);
   prompt.success({ fixture: 'reject' });
   await declined;
   assert.equal(requests.length, 0);
-  const accepted = page.subscribe(tap);
-  await page.subscribe(tap);
+  page.chooseReminderDay({ currentTarget: { dataset: { days: 1 } } });
+  page.changeReminderTime({ detail: { value: '09:30' } });
+  const remindAt = page.data.reminderAt;
+  const accepted = page.subscribe();
+  await page.subscribe();
   prompt.success({ fixture: 'accept' });
   await Promise.resolve();
   const post = requests.shift();
   assert.ok(post.url.endsWith('/opened-items/7/subscribe'));
   assert.equal(post.header['X-Baby-Id'], page.data.babyId);
-  assert.deepEqual(post.data, { templateId: 'fixture' });
+  assert.deepEqual(post.data, { templateId: 'fixture', remindAt });
   respond(post, { subscribed: true });
   await accepted;
-  const switched = page.subscribe(tap);
+  assert.equal(page.data.reminder, null);
+  page.setData({ items: [{ ...item, canSubscribe: false, canReschedule: true, remindAt }] });
+  page.openReminder(tap);
+  assert.equal(page.data.reminderDays, 1);
+  assert.equal(page.data.reminderTime, '09:30');
+  page.changeReminderTime({ detail: { value: '10:00' } });
+  prompt = null;
+  const rescheduled = page.subscribe();
+  const patch = requests.shift();
+  assert.equal(prompt, null);
+  assert.equal(patch.method, 'PATCH');
+  assert.deepEqual(patch.data, { remindAt: page.data.reminderAt });
+  respond(patch, { subscribed: true });
+  await rescheduled;
+  page.setData({ items: [item] });
+  page.openReminder(tap);
+  const switched = page.subscribe();
   selectBaby('fedcba0987654321');
   prompt.success({ fixture: 'accept' });
   await switched;
@@ -711,7 +770,7 @@ test('the open item list refreshes pending deliveries at expiry and preserves th
   page.setData({ editing: 1, name: '正在编辑', items: [row, other] });
   page.searchItems({ detail: { value: ' 米 ' } });
   assert.deepEqual(page.data.visibleItems.map((item) => item.name), ['米粉']);
-  page.activeFilter({ detail: { value: true } });
+  page.chooseFilter({ currentTarget: { dataset: { key: 'active' } } });
   page.tick();
   assert.equal(refresh.mock.callCount(), 0);
   row.expiresAt = now.toISOString();
@@ -723,13 +782,17 @@ test('the open item list refreshes pending deliveries at expiry and preserves th
   assert.equal(page.data.items[0].overdue, true);
   assert.equal(page.data.name, '正在编辑');
   assert.deepEqual(page.data.visibleItems, []);
+  assert.deepEqual(page.data.tabs.map(tab => tab.count), [0, 1, 1]);
+  page.chooseFilter({ currentTarget: { dataset: { key: 'expired' } } });
+  assert.equal(page.data.visibleItems[0].progress, 100);
+  page.chooseFilter({ currentTarget: { dataset: { key: 'active' } } });
   page.clearSearch();
   assert.deepEqual(page.data.visibleItems.map((item) => item.name), ['奶粉']);
   row.notification = 'UNKNOWN';
   page.setData({ items: [row] });
   page.tick();
   assert.equal(refresh.mock.callCount(), 1);
-  assert.equal(page.data.items[0].canSubscribe, true);
+  assert.equal(page.data.items[0].canSubscribe, false);
 });
 
 test('the opened item form opens on demand and closes after adding or editing', async (t) => {
@@ -744,7 +807,7 @@ test('the opened item form opens on demand and closes after adding or editing', 
   require(path);
   page.setData = (patch) => Object.assign(page.data, patch);
   t.mock.method(page, 'refresh', async () => {});
-  const requests = t.mock.method(require('../dist/lib/api.js'), 'api', async () => {});
+  const requests = t.mock.method(require('../dist/lib/api.js'), 'api', async () => ({ expiresAt: new Date().toISOString() }));
   const babyId = '1234567890abcdef';
   selectBaby(babyId);
   page.setData({ babyId });
@@ -768,6 +831,13 @@ test('the opened item form opens on demand and closes after adding or editing', 
   assert.equal(page.data.editing, 8);
   assert.equal(page.data.unitIndex, 2);
   assert.equal(page.data.name, '奶粉');
+  const field = (key, value) => page.field({ currentTarget: { dataset: { key } }, detail: { value } });
+  field('date', '2024-01-31');
+  field('time', '23:30');
+  field('life', '1');
+  assert.equal(page.data.preview, '2024-02-29 23:30');
+  field('unitIndex', '0');
+  assert.equal(page.data.preview, '2024-02-01 00:30');
   page.setData({ name: '临时改名' });
   page.cancelEditor();
   assert.equal(page.data.formOpen, false);

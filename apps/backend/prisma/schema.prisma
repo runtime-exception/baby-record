@@ -468,6 +468,7 @@ model ExpirySubscription {
   templateId  String   @map("template_id")
   status      String   @default("PENDING")
   attempts    Int      @default(0)
+  remindAt    DateTime? @map("remind_at") @db.Timestamptz(3)
   retryAt     DateTime @default(now()) @map("retry_at") @db.Timestamptz(3)
   item        OpenedItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   account     Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)

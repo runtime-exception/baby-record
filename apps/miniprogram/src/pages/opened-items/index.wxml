@@ -1,4 +1,4 @@
-<page-meta page-style="{{appearanceStyle}}{{formOpen ? ';overflow:hidden' : ''}}" />
+<page-meta page-style="{{appearanceStyle}}{{formOpen || reminder ? ';overflow:hidden' : ''}}" />
 <view class="screen detailScreen managementPage">
   <view class="detailHeader">
     <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
@@ -7,63 +7,115 @@
   <button wx:if="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
   <view wx:elif="{{loading}}" class="empty">加载中…</view>
   <block wx:else>
-    <view class="row configSearch">
+    <view class="row searchBar">
+      <icon type="search" size="16" color="#93939c" />
       <input value="{{search}}" placeholder="搜索物品" bindinput="searchItems" />
       <button wx:if="{{search}}" class="textAction" bindtap="clearSearch">清除</button>
     </view>
-    <view class="row filterRow"><text class="muted">仅显示未到期</text><switch checked="{{onlyUnexpired}}" color="#4086f4" bindchange="activeFilter" /></view>
-    <view wx:if="{{!visibleItems.length}}" class="empty">{{search || onlyUnexpired ? '没有符合条件的物品' : '还没有开封物品'}}</view>
+    <view class="segment filters">
+      <button wx:for="{{tabs}}" wx:key="key" class="{{filter === item.key ? 'current' : ''}}" data-key="{{item.key}}" bindtap="chooseFilter">{{item.label}} ({{item.count}})</button>
+    </view>
+    <view wx:if="{{!visibleItems.length}}" class="empty">{{search ? '没有匹配的物品' : filter === 'expired' ? '暂无已到期物品' : filter === 'active' ? '暂无使用中的物品' : '还没有开封物品'}}</view>
     <view wx:else class="panel configList">
-      <view wx:for="{{visibleItems}}" wx:key="id" class="row configItem" data-id="{{item.id}}" bindtap="editor" hover-class="pressed">
-        <text class="configIcon">📦</text>
-        <view class="configName">
-          <view>{{item.name}}</view>
-          <view class="muted"><text class="{{item.overdue ? 'overdue' : ''}}">{{item.overdue ? '已到期' : '使用中'}}</text> · {{item.expires}}</view>
-          <view class="muted">{{item.opened}} 开封 · 有效 {{item.duration}}</view>
-          <view wx:if="{{item.state}}" class="muted">{{item.state}}</view>
+      <view wx:for="{{visibleItems}}" wx:key="id" class="panel itemCard {{item.overdue ? 'expired' : ''}}" data-id="{{item.id}}" bindtap="editor" hover-class="pressed">
+        <view class="row">
+          <view class="symbol {{item.icon}}" aria-hidden="true">
+            <view wx:if="{{item.icon === 'milk'}}" class="tin">奶粉</view>
+            <text wx:else>{{item.icon === 'drops' ? '💧' : item.icon === 'food' ? '🥣' : '📦'}}</text>
+          </view>
+          <view class="identity">
+            <view class="title">{{item.name}}</view>
+            <view class="muted expiry">{{item.expires}} 到期</view>
+          </view>
+          <view class="actions">
+            <view class="badge">{{item.remaining}}</view>
+            <button size="mini" class="textAction" data-id="{{item.id}}" disabled="{{busy}}" catchtap="editor">编辑</button>
+          </view>
         </view>
-        <view class="row configActions">
-          <button wx:if="{{templateId && item.canSubscribe}}" class="textAction" data-id="{{item.id}}" disabled="{{busy}}" catchtap="subscribe">提醒我</button>
-          <button class="textAction" data-id="{{item.id}}" disabled="{{busy}}" catchtap="editor">编辑</button>
-          <button class="textAction disableAction" data-id="{{item.id}}" disabled="{{busy}}" catchtap="remove">移除</button>
+        <view class="row muted dates"><text>{{item.opened}}开封</text><text>{{item.elapsed}}</text></view>
+        <view class="track" aria-label="已过 {{item.progress}}%"><view style="width:{{item.progress}}%"></view></view>
+        <view wx:if="{{!item.overdue || item.state}}" class="row notice">
+          <view class="reminderLabel"><view class="bell {{item.remindAt ? 'subscribed' : ''}}"></view><text>微信提醒</text></view>
+          <button wx:if="{{templateId && item.supportsScheduling && (item.canSubscribe || item.canReschedule)}}" size="mini" class="textAction reminderLink"
+            data-id="{{item.id}}" disabled="{{busy}}" catchtap="openReminder">{{item.reminderLabel}} ›</button>
+          <text wx:else class="muted">{{item.state || (templateId ? '待服务更新' : '未配置')}}</text>
         </view>
       </view>
     </view>
-    <view wx:if="{{items.length && !templateId}}" class="muted reminderNote">到期物品会显示在首页，微信订阅提醒尚未配置。</view>
+    <view wx:if="{{items.length}}" class="muted homeReminder">到期后，首页也会提醒你</view>
+    <view class="tipTitle">开封小贴士</view>
+    <view class="panel tips">
+      <view>开封日期请填写实际拆封的日期。</view>
+      <view>开封后期限和保存方式以包装或说明书为准。</view>
+      <view class="common">常见物品开封建议</view>
+      <view>婴幼儿奶粉：若罐身标注开封后 30 天内食用完，请按 30 天设置。</view>
+      <view>AD / D3 滴剂：若说明书标注开封后 60 天内用完，请按 60 天设置。</view>
+      <view>益生菌 / 辅食：按包装说明保存，留意避光、冷藏要求。</view>
+    </view>
   </block>
 </view>
-
-<view wx:if="{{(babyId || guest) && !loading}}" class="managementBar">
-  <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加物品</button>
+<view wx:if="{{(babyId || guest) && !loading && !error}}" class="managementBar">
+  <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加开封物品</button>
 </view>
 <view wx:if="{{formOpen}}" class="managementOverlay">
-  <view class="managementBackdrop"></view>
-  <view class="managementDialog" aria-role="dialog" aria-label="{{editing ? '编辑物品' : '添加物品'}}">
-    <view class="row managementHeading">
-      <view class="title">{{editing ? '编辑物品' : '添加物品'}}</view>
-      <text class="muted">{{babyName}}</text>
+  <view class="managementBackdrop" bindtap="cancelEditor"></view>
+  <view class="managementDialog" aria-role="dialog" aria-label="{{editing ? '编辑物品' : '添加开封物品'}}">
+    <view class="handle"></view>
+    <view class="sheetTitle title">{{editing ? '编辑物品' : '添加开封物品'}}
+      <button class="textAction close" aria-label="关闭" disabled="{{busy}}" bindtap="cancelEditor">×</button>
     </view>
-    <view class="managementBody configEditor">
-      <view class="fieldTitle">物品名称</view>
-      <input value="{{name}}" data-key="name" maxlength="60" bindinput="field" disabled="{{busy}}" placeholder="输入物品名称" />
-      <view class="field">
-        <view class="fieldTitle">开封时间</view>
-        <view class="row">
-          <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" disabled="{{busy}}" bindchange="field">{{date}} ⌄</picker>
-          <picker mode="time" value="{{time}}" data-key="time" disabled="{{busy}}" bindchange="field">{{time}} ⌄</picker>
+    <view class="managementBody">
+      <view class="row entry">
+        <text>物品名称</text>
+        <input value="{{name}}" data-key="name" maxlength="60" bindinput="field" disabled="{{busy}}" placeholder="请输入物品名称" />
+      </view>
+      <view class="row entry">
+        <text>开封时间</text>
+        <view class="values">
+          <picker mode="date" value="{{date}}" end="{{today}}" data-key="date" disabled="{{busy}}" bindchange="field">{{date}}</picker>
+          <picker mode="time" value="{{time}}" data-key="time" disabled="{{busy}}" bindchange="field">{{time}} 〉</picker>
         </view>
       </view>
-      <view class="field">
-        <view class="fieldTitle">开封后保质期限</view>
-        <view class="row">
-          <input type="number" value="{{life}}" data-key="life" bindinput="field" disabled="{{busy}}" placeholder="按包装标注填写" />
-          <picker range="{{labels}}" value="{{unitIndex}}" disabled="{{busy}}" bindchange="unit">{{labels[unitIndex]}} ⌄</picker>
+      <view class="row entry">
+        <text>开封后期限</text>
+        <view class="values">
+          <input type="number" value="{{life}}" data-key="life" bindinput="field" disabled="{{busy}}" placeholder="按包装填写" />
+          <picker range="{{labels}}" value="{{unitIndex}}" data-key="unitIndex" disabled="{{busy}}" bindchange="field">{{labels[unitIndex]}} 〉</picker>
         </view>
       </view>
+      <view class="row entry"><text>预计到期</text><text class="preview">{{preview || '—'}}</text></view>
+      <view wx:if="{{deadlineNote}}" class="muted reminderFootnote">修改到期时间后，请重新设置微信提醒。</view>
+      <button class="primary save" loading="{{busy}}" disabled="{{busy}}" bindtap="save">{{editing ? '保存修改' : '保存物品'}}</button>
+      <button wx:if="{{editing}}" class="remove" data-id="{{editing}}" disabled="{{busy}}" bindtap="remove">移除物品</button>
     </view>
-    <view class="managementActions">
-      <button disabled="{{busy}}" bindtap="cancelEditor">取消</button>
-      <button class="primary" disabled="{{busy}}" bindtap="save">保存</button>
+  </view>
+</view>
+<view wx:if="{{reminder}}" class="managementOverlay">
+  <view class="managementBackdrop" bindtap="closeReminder"></view>
+  <view class="managementDialog" aria-role="dialog" aria-label="微信到期提醒">
+    <view class="handle"></view>
+    <view class="sheetTitle title">微信到期提醒
+      <button class="textAction close" aria-label="关闭" disabled="{{busy}}" bindtap="closeReminder">×</button>
+    </view>
+    <view class="managementBody">
+      <view class="row reminderItem">
+        <view class="symbol {{reminder.icon}}" aria-hidden="true">
+          <view wx:if="{{reminder.icon === 'milk'}}" class="tin">奶粉</view>
+          <text wx:else>{{reminder.icon === 'drops' ? '💧' : reminder.icon === 'food' ? '🥣' : '📦'}}</text>
+        </view>
+        <view class="identity"><view class="title">{{reminder.name}}</view><view class="muted">{{reminder.expires}} 到期</view></view>
+      </view>
+      <view class="reminderDateTitle">提醒日期</view>
+      <view class="reminderChoices">
+        <button wx:for="{{reminderChoices}}" wx:key="days" class="{{reminderDays === item.days ? 'selectedDay' : ''}}"
+          aria-pressed="{{reminderDays === item.days}}" data-days="{{item.days}}" disabled="{{busy}}" bindtap="chooseReminderDay">{{item.label}}</button>
+      </view>
+      <view class="row entry"><text>提醒时间</text>
+        <picker mode="time" value="{{reminderTime}}" disabled="{{busy}}" bindchange="changeReminderTime">{{reminderTime}} ›</picker>
+      </view>
+      <view class="reminderPreview {{reminderValid ? '' : 'invalid'}}">{{reminderValid ? reminderPreview + ' 提醒我' : '请选择晚于当前时间且不晚于到期时间的提醒'}}</view>
+      <button class="primary save reminderSave" loading="{{busy}}" disabled="{{busy || !reminderValid}}" bindtap="subscribe">{{reminder.canReschedule ? '保存提醒时间' : '订阅一次提醒'}}</button>
+      <view class="muted reminderFootnote">仅向当前微信账号发送一次</view>
     </view>
   </view>
 </view>

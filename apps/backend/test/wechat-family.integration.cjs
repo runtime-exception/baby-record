@@ -140,6 +140,39 @@ async function main() {
   await okay(itemPath, { ...itemScope, method: 'DELETE' });
   assert.equal(await prisma.expirySubscription.count({ where: { itemId: item.id } }), 0);
 
+  const planned = await okay('/opened-items', { ...itemScope, body: future });
+  const plannedPath = '/opened-items/' + planned.id;
+  const plannedSubscription = { itemId_accountId: { itemId: planned.id, accountId: dad.accountId } };
+  const tomorrow = new Date(planned.expiresAt);
+  const reminder = (hours) => new Date(+tomorrow - hours * 3600000).toISOString();
+  await blocked(plannedPath + '/subscribe', { ...itemScope, body: { ...grant, remindAt: reminder(-1) } });
+  await blocked(plannedPath + '/subscribe', { ...itemScope, body: { ...grant, remindAt: reminder(25) } });
+  await okay(plannedPath + '/subscribe', { ...itemScope, body: { ...grant, remindAt: reminder(3) } });
+  await blocked(plannedPath + '/subscribe', { ...otherScope, method: 'PATCH', body: { remindAt: reminder(2) } });
+  await okay(plannedPath + '/subscribe', { ...itemScope, method: 'PATCH', body: { remindAt: reminder(2) } });
+  assert.equal((await okay('/opened-items', itemScope)).items[0].remindAt, reminder(2));
+  const { ExpiryNotifier } = require('../dist/modules/opened-items/expiry-notifier');
+  const values = { 'auth.wechatAppId': 'fixture-app', 'auth.wechatAppSecret': 'fixture-secret',
+    WECHAT_EXPIRY_TEMPLATE_ID: grant.templateId };
+  const deliveries = [];
+  const worker = new ExpiryNotifier(prisma, { get: (key) => values[key] }, {
+    sendSubscription: async (...args) => { deliveries.push(args); return 0; },
+  });
+  await worker.drain();
+  assert.deepEqual(deliveries, []);
+  await prisma.expirySubscription.update({ where: plannedSubscription, data: { remindAt: new Date(0) } });
+  await worker.drain();
+  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries[0][2], 'pages/opened-items/index?babyId=' + baby.id + '&filter=all');
+  assert.equal((await prisma.expirySubscription.findUnique({ where: plannedSubscription })).status, 'SENT');
+  await worker.drain();
+  assert.equal(deliveries.length, 1);
+  const updated = await okay(plannedPath, { ...itemScope, method: 'PATCH', body: { ...future, shelfLife: 2 } });
+  await okay(plannedPath + '/subscribe', { ...itemScope, body: { ...grant, remindAt: updated.expiresAt } });
+  await okay(plannedPath, { ...itemScope, method: 'PATCH', body: { ...future, shelfLife: 3 } });
+  assert.equal((await okay('/opened-items', itemScope)).items[0].notification, 'NONE');
+  await okay(plannedPath, { ...itemScope, method: 'DELETE' });
+
   for (const [name, expected] of [['限流测试', 'RETRYING'], ['授权失效测试', 'FAILED'], ['响应丢失测试', 'UNKNOWN']]) {
     const failureItem = await okay('/opened-items', { ...itemScope, body: { ...opened, name } });
     const path = '/opened-items/' + failureItem.id;

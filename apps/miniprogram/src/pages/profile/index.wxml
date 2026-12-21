@@ -85,7 +85,7 @@
     </view>
     <view class="sectionCaption profileCaption">家庭信息</view>
     <view class="panel profileItem">
-      <text class="profileIcon">👤</text>
+      <image class="profileIcon familyRoleAvatar" src="/assets/members/{{baby.membership.role}}.png" mode="aspectFit" aria-hidden="true" />
       <view class="profileName"><view class="itemTitle">{{baby.membership.name}}</view><view class="muted">{{roleCaption}}</view></view>
       <button class="textAction" bindtap="members">家庭成员 ›</button>
     </view>

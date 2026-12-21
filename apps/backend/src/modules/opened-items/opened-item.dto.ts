@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsISO8601, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 
@@ -9,8 +9,14 @@ export class OpenedItemDto {
   @IsIn(['hour', 'day', 'month']) unit!: 'hour' | 'day' | 'month';
 }
 
+export class RescheduleDto {
+  @IsISO8601({ strict: true }) @Matches(/(?:Z|[+-]\d\d:\d\d)$/) remindAt!: string;
+}
+
 export class SubscribeDto {
   @IsString() @MaxLength(200) @Matches(/\S/) templateId!: string;
+  @ValidateIf((dto: SubscribeDto) => dto.remindAt !== undefined)
+  @IsISO8601({ strict: true }) @Matches(/(?:Z|[+-]\d\d:\d\d)$/) remindAt?: string;
 }
 
 export function itemData(dto: OpenedItemDto) {

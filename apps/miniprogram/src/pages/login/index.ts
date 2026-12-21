@@ -38,7 +38,7 @@ Page({
         return;
       }
       if (/^[a-f0-9]{16}$/.test(this.data.expiryBaby)) {
-        wx.reLaunch({ url: '/pages/opened-items/index?babyId=' + this.data.expiryBaby });
+        wx.reLaunch({ url: '/pages/opened-items/index?babyId=' + this.data.expiryBaby + '&filter=all' });
         return;
       }
       const context = await babyContext(false);
