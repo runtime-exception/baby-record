@@ -12,11 +12,6 @@ let sessionRevision = 0;
 let scopeRevision = 0;
 
 export function currentBabyId() { return babyId; }
-export function hasSession() { return Boolean(token); }
-export function openLogin(next = '', params = '') {
-  const query = next ? '?next=' + encodeURIComponent(next) + (params ? '&' + params : '') : '';
-  wx.navigateTo({ url: '/pages/login/index' + query });
-}
 export function revision() { return scopeRevision; }
 export function isCurrentBaby(id: string | number | null | undefined) {
   return String(id ?? '') === babyId;
@@ -70,7 +65,7 @@ export function api<T>(path: string, method: Method = 'GET', data?: object, scop
     header: { ...(token && { Authorization: 'Bearer ' + token }), ...(scope && { 'X-Baby-Id': String(scope) }) },
     success(res) {
       if (session !== sessionRevision || selected !== scopeRevision) return reject(new Error('页面已切换'));
-      if (res.statusCode === 401 && path !== '/auth/wechat' && path !== '/auth/status' && path !== '/auth/logout') {
+      if (res.statusCode === 401 && path !== '/auth/wechat' && path !== '/auth/status') {
         clearSession();
         const redirect = path.startsWith('/auth/web/') && 'scene' in (data ?? {})
           ? '?scene=' + encodeURIComponent((data as { scene: string }).scene) : vaccinationLoginQuery(vaccination) || expiryLoginQuery(expiryBaby);
@@ -83,18 +78,15 @@ export function api<T>(path: string, method: Method = 'GET', data?: object, scop
   }));
 }
 
-export async function login(isActive = () => true) {
+export async function login() {
   const code = await new Promise<string>((resolve, reject) => wx.login({
     success: (result) => result.code ? resolve(result.code) : reject(new Error('微信未返回登录凭证')),
     fail: (error) => reject(new Error(error.errMsg)),
   }));
-  if (!isActive()) return false;
   const result = await api<{ token: string }>('/auth/wechat', 'POST', { code });
-  if (!isActive()) return false;
   clearSession();
   token = result.token;
   wx.setStorageSync(tokenKey, token);
-  return true;
 }
 
 function expiryLoginQuery(id?: string) {
@@ -122,7 +114,7 @@ export async function logout() {
   try { if (token) await api('/auth/logout', 'POST'); }
   finally {
     clearSession();
-    wx.reLaunch({ url: '/pages/home/index' });
+    wx.reLaunch({ url: '/pages/login/index' });
   }
 }
 

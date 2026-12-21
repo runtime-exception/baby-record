@@ -1,13 +1,9 @@
 <page-meta page-style="{{appearanceStyle}}{{typeMounted || filterOpen ? ';overflow:hidden' : ''}}" />
 <view class="screen tabScreen recordTimelineScreen">
   <view class="heading pageIntro">记录</view>
-  <view wx:if="{{guest}}" class="panel center">
-    <view class="subtitle">登录后可添加和查看宝宝的日常记录。</view>
-    <button class="primary section" bindtap="openLogin">登录</button>
-  </view>
-  <block wx:else><include src="./timeline.wxml" /></block>
+  <include src="./timeline.wxml" />
 </view>
-<view wx:if="{{!guest}}" class="addRecordBar">
+<view class="addRecordBar">
   <button id="addRecord" class="addRecordButton" bindtap="openCreation">＋ 添加记录</button>
 </view>
 

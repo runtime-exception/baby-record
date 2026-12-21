@@ -1,6 +1,6 @@
 import { applyAppearance, isDarkAppearance } from '../../lib/appearance';
 import type { ChartResult, GrowthTrendVo, RangeType, StatisticsOverview } from '@baby-record/shared';
-import { api, babyContext, explain, hasSession, isCurrentBaby, openLogin } from '../../lib/api';
+import { api, babyContext, explain, isCurrentBaby } from '../../lib/api';
 import { dateString } from '../../lib/format';
 
 interface Series { name: string; data: (number | null)[]; color: string }
@@ -170,7 +170,7 @@ function draw(chart: Chart, width: number, dark: boolean) {
 
 Page({
   data: { options: rangeOptions, range: '7d' as RangeType, startDate: dateString(), endDate: dateString(), today: dateString(),
-    cards: [] as ChartCard[], loading: false, error: '', guest: false },
+    cards: [] as ChartCard[], loading: false, error: '' },
   active: 0,
   query: null as StatisticsQuery | null,
   customDates: false,
@@ -182,13 +182,10 @@ Page({
   },
   onHide() { this.active++; this.query = null; this.setData({ cards: [] }); },
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
-  openLogin,
   async refresh() {
     const request = ++this.active;
     this.query = null;
-    const guest = !hasSession();
-    this.setData({ guest, loading: !guest, error: '', cards: [] });
-    if (guest) return;
+    this.setData({ loading: true, error: '', cards: [] });
     try {
       const baby = (await babyContext())?.baby;
       if (request !== this.active) return;
