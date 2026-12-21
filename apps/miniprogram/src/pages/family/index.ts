@@ -74,7 +74,7 @@ Page({
     try {
       await api('/family/applications', 'POST', { babyId, role });
       this.setData({ babyId: '', roleIndex: 0 });
-      wx.showToast({ title: '访问申请已提交', icon: 'success' });
+      wx.showToast({ title: '申请已提交', icon: 'success' });
       await this.refresh();
     } catch (error) { report(error); }
     finally { this.setData({ busy: false }); }

@@ -11,4 +11,3 @@
 .notice { display: flex; align-items: center; justify-content: center; gap: 20rpx; margin: 40rpx -8rpx 0; padding: 22rpx 16rpx; border-radius: 18rpx; color: #005de5; background: var(--notice); font-size: var(--font); }
 .night .notice { color: #9ac5ff; }
 .notice image { width: 48rpx; height: 54rpx; flex: none; }
-.privacyHint { margin-top: 20rpx; color: var(--hint); font-size: calc(var(--font) - 6rpx); text-align: center; }
