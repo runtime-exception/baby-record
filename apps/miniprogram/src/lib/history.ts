@@ -1,6 +1,6 @@
 import { applyAppearance } from './appearance';
 import type { DailyRecords, GrowthRecordVo, PaginatedResult } from '@baby-record/shared';
-import { api, babyContext, explain, report } from './api';
+import { api, babyContext, explain, isGuest, openLogin, report, requireLogin } from './api';
 import { confirm, dateString } from './format';
 import { openRecord, recordKinds, recordOptions, timeline, type RecordKind, type TimelineItem } from './timeline';
 
@@ -25,7 +25,7 @@ export function registerHistory(isRecordTab: boolean) {
     data: { filters: recordKinds, selectedKinds: [] as RecordKind[], draftKinds: {} as Partial<Record<RecordKind, boolean>>, filterOpen: false,
       startDate: dateString(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), endDate: dateString(),
       today: dateString(), records: [] as TimelineItem[], filtered: [] as (TimelineItem & { dateLabel: string })[], loading: false, error: '', detail: null as TimelineItem | null,
-      recordOptions, typeMounted: false, typeOpen: false, typeStyle: '', formEntry: '', formOpen: false, formStyle: '' },
+      recordOptions, typeMounted: false, typeOpen: false, typeStyle: '', formEntry: '', formOpen: false, formStyle: '', guest: false },
     active: 0,
     customDates: false,
     creationRevision: 0,
@@ -54,6 +54,7 @@ export function registerHistory(isRecordTab: boolean) {
       this.setData({ typeMounted: false, typeOpen: false, typeStyle: '', formEntry: '', formOpen: false, formStyle: '' });
     },
     async openCreation() {
+      if (!requireLogin('/pages/history/index')) return;
       if (this.creationPending || this.data.typeMounted) return;
       this.creationPending = true;
       const request = ++this.creationRevision;
@@ -125,6 +126,12 @@ export function registerHistory(isRecordTab: boolean) {
     async refresh() {
       const request = ++this.active;
       const { startDate, endDate } = this.data;
+      const guest = isGuest();
+      if (guest) {
+        this.setData({ guest: true, loading: false, error: '', records: [], filtered: [], detail: null });
+        return;
+      }
+      this.setData({ guest: false });
       this.setData({ loading: true, error: '', detail: null });
       try {
         const baby = (await babyContext())?.baby;
@@ -185,6 +192,7 @@ export function registerHistory(isRecordTab: boolean) {
       void this.refresh();
     },
     back() { wx.navigateBack(); },
+    openLogin() { openLogin('/pages/history/index'); },
     view(event: WxEvent) { this.setData({ detail: this.data.records.find((item) => item.key === event.currentTarget.dataset.key) ?? null }); },
     viewSheet() {},
     close() { this.setData({ detail: null }); },

@@ -1,8 +1,28 @@
 <page-meta page-style="{{appearanceStyle}}" />
-<view class="screen center">
-  <view class="panel" style="margin-top:18vh">
-    <view class="value">👶</view><view class="heading">宝宝成长记录</view>
-    <view class="subtitle">与你的家人一起记录宝宝成长</view>
-    <button class="primary section" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">微信登录</button>
+<view class="loginPage">
+  <view class="loginGlow loginGlowTop"></view>
+  <view class="loginGlow loginGlowBottom"></view>
+  <view class="loginCard">
+    <image class="loginArt" src="/assets/welcome/family.jpg" mode="aspectFit" aria-hidden="true" />
+    <view class="loginTitle">记录宝宝的每一步成长</view>
+    <view class="loginSubtitle">登录后即可创建或关联宝宝档案</view>
+    <view class="agreement">
+      <checkbox-group bindchange="changeConsent">
+        <label class="agreementChoice">
+          <checkbox value="agree" checked="{{agreed}}" disabled="{{busy}}" color="#0879ee" />我已阅读并同意
+        </label>
+      </checkbox-group>
+      <view class="agreementDocs"><text class="agreementLink" aria-role="button" bindtap="showAgreement">《用户服务协议》</text>和<text class="agreementLink" aria-role="button" bindtap="showPrivacy">《隐私政策》</text></view>
+    </view>
+    <button class="wechatButton" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">
+      <text wx:if="{{!busy}}" class="wechatIcon" aria-hidden="true">💬</text>
+      <text>微信一键登录</text>
+    </button>
+    <view class="loginHint">使用微信账号快速登录</view>
   </view>
+  <button class="guestButton" disabled="{{busy}}" bindtap="guest" aria-label="游客浏览">
+    <text>游客浏览</text>
+    <text class="guestArrow">›</text>
+  </button>
+  <view class="loginFooter">首次使用？登录后即可开始创建宝宝档案</view>
 </view>

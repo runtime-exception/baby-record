@@ -1,4 +1,5 @@
 import { ALLERGY_CONCLUSION_LABELS, DIAPER_TYPE_LABELS, FEEDING_TYPE_LABELS, SLEEP_TYPE_LABELS, USER_ROLE_LABELS, componentsForFeeding, vaccinationDoseLabel, type DailyRecords, type GrowthRecordVo } from '@baby-record/shared';
+import { requireLogin } from './api';
 import { dateString, duration, timeString } from './format';
 
 interface RecordOption { type: string; kind: RecordKind; label: string; icon: string; event?: string; metric?: string }
@@ -53,5 +54,6 @@ export function timeline(records: DailyRecords, growth: GrowthRecordVo[] = []) {
 export type TimelineItem = ReturnType<typeof timeline>[number];
 
 export function openRecord(kind: string, id?: number) {
+  if (!requireLogin('/pages/history/index')) return;
   wx.navigateTo({ url: '/pages/record/index?kind=' + encodeURIComponent(kind) + (id ? '&id=' + id : '') });
 }

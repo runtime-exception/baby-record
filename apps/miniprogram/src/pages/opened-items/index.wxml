@@ -33,7 +33,7 @@
   </block>
 </view>
 
-<view wx:if="{{babyId && !loading}}" class="managementBar">
+<view wx:if="{{(babyId || guest) && !loading}}" class="managementBar">
   <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加物品</button>
 </view>
 <view wx:if="{{formOpen}}" class="managementOverlay">

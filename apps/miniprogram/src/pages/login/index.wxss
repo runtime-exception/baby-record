@@ -1,0 +1,137 @@
+.loginPage {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 100vh;
+  overflow: hidden;
+  padding: calc(var(--status-inset, 20px) + 72rpx) 42rpx calc(56rpx + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #edf5ff 0%, #f7f9ff 56%, #edf4ff 100%);
+  color: #111827;
+}
+.loginGlow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(8rpx);
+  pointer-events: none;
+}
+.loginGlowTop {
+  top: 40rpx;
+  right: -150rpx;
+  width: 430rpx;
+  height: 430rpx;
+  background: rgba(179, 213, 255, .34);
+}
+.loginGlowBottom {
+  bottom: 80rpx;
+  left: -190rpx;
+  width: 520rpx;
+  height: 520rpx;
+  background: rgba(197, 223, 255, .3);
+}
+.loginCard {
+  position: relative;
+  z-index: 1;
+  padding: 18rpx 34rpx 42rpx;
+  overflow: hidden;
+  text-align: center;
+  background: rgba(255, 255, 255, .94);
+  border: 2rpx solid rgba(255, 255, 255, .9);
+  border-radius: 42rpx;
+  box-shadow: 0 24rpx 70rpx rgba(42, 94, 163, .12);
+}
+.loginArt {
+  display: block;
+  width: 100%;
+  height: 360rpx;
+  border-radius: 30rpx;
+}
+.loginTitle {
+  margin-top: 32rpx;
+  font-size: calc(var(--font, 30rpx) + 20rpx);
+  font-weight: 750;
+  letter-spacing: 1rpx;
+}
+.loginSubtitle {
+  margin-top: 14rpx;
+  color: #828997;
+  font-size: calc(var(--font, 30rpx) - 2rpx);
+}
+.wechatButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  width: 100%;
+  margin-top: 18rpx;
+  padding: 27rpx 24rpx;
+  color: #fff;
+  font-size: calc(var(--font, 30rpx) + 8rpx);
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  background: linear-gradient(100deg, #56b8ff 0%, #1687ff 52%, #0870ee 100%);
+  border-radius: 80rpx;
+  box-shadow: 0 16rpx 34rpx rgba(20, 126, 238, .24);
+}
+.wechatIcon {
+  display: inline-grid;
+  width: 48rpx;
+  height: 48rpx;
+  place-items: center;
+  color: #1687ff;
+  font-size: 34rpx;
+  background: #fff;
+  border-radius: 50%;
+}
+.loginHint {
+  margin-top: 18rpx;
+  color: #8a909b;
+  font-size: 26rpx;
+}
+.agreement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 24rpx -16rpx 0;
+  color: #535f73;
+  font-size: 24rpx;
+}
+.agreementChoice, .agreementDocs {
+  display: flex;
+  align-items: center;
+  min-height: 60rpx;
+  white-space: nowrap;
+}
+.agreementChoice checkbox { transform: scale(.8); }
+.agreementLink {
+  line-height: 60rpx;
+  color: #066bd4;
+}
+.guestButton {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  width: 100%;
+  margin-top: 34rpx;
+  padding: 18rpx 20rpx;
+  color: #6f7785;
+  font-size: calc(var(--font, 30rpx) - 1rpx);
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.guestArrow {
+  font-size: 38rpx;
+  line-height: 1;
+}
+.loginFooter {
+  position: relative;
+  z-index: 1;
+  margin-top: 44rpx;
+  color: #7d8491;
+  font-size: 27rpx;
+  text-align: center;
+}

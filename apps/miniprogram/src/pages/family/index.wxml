@@ -2,10 +2,10 @@
 <view class="welcome joinPage {{night ? 'night' : ''}}">
   <view class="detailHeader">
     <button class="backButton" aria-label="返回" bindtap="back"><view class="backChevron"></view></button>
-    <view class="heading">加入宝宝档案</view>
+    <view class="heading">关联宝宝档案</view>
   </view>
-  <image class="welcomeArt" src="/assets/welcome/family.png" mode="aspectFit" aria-hidden="true" />
-  <view class="slogan">和家人一起记录成长</view>
+  <image class="welcomeArt" src="/assets/welcome/family.jpg" mode="aspectFit" aria-hidden="true" />
+  <view class="slogan">访问宝宝成长档案</view>
   <view class="welcomeCard joinCard">
     <view class="row">
       <text>宝宝 ID</text>
@@ -23,7 +23,7 @@
     </view>
     <view class="notice">
       <image src="/assets/welcome/shield.svg" aria-hidden="true" mode="aspectFit" />
-      <text>管理员审核通过后，即可共同记录。</text>
+      <text>管理员授权后，可查看和维护宝宝的成长记录。</text>
     </view>
   </view>
   <view class="welcomeCard" wx:if="{{applications.length || error || hasBaby}}">
@@ -40,6 +40,6 @@
     <button wx:if="{{hasBaby}}" class="section" bindtap="goHome">返回首页</button>
   </view>
   <view class="footer">
-    <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">提交申请</button>
+    <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">申请访问</button>
   </view>
 </view>

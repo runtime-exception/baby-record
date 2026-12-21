@@ -123,7 +123,7 @@ button.switchClose { width: auto; padding: 6rpx 0; color: var(--muted); backgrou
 .avatarCanvas { position: absolute; left: -512px; top: 0; width: 512px; height: 512px; }
 .profileCaption { margin: 32rpx 0 16rpx; }
 .profileCaption + .panel { margin-top: 0; }
-.profileItem { display: flex; align-items: center; gap: 20rpx; }
+.profileItem { display: flex; align-items: center; gap: 20rpx; box-sizing: border-box; min-height: 104rpx; margin-top: 0; margin-bottom: 16rpx; padding: 22rpx 30rpx; background: #fff; border-radius: 32rpx; box-shadow: 0 4rpx 18rpx rgba(29,57,94,.06); }
 .profileItem .muted { margin-top: 5rpx; }
 .profileIcon { display: grid; width: 80rpx; height: 80rpx; place-items: center; border-radius: 50%; flex: none; background: #4286ef20; font-size: 40rpx; }
 .itemTitle { font-size: calc(var(--font, 30rpx) - 2rpx); font-weight: 650; }
@@ -131,3 +131,15 @@ button.switchClose { width: auto; padding: 6rpx 0; color: var(--muted); backgrou
 .appearanceSegment { margin-top: 12rpx; }
 button.logoutButton { width: 100%; color: #e64968; background: var(--card); }
 .pressed { opacity: .72; }
+.guestProfile { padding: 42rpx 30rpx 34rpx; text-align: center; }
+.guestProfileAvatar { display: grid; place-items: center; width: 132rpx; height: 132rpx; margin: 0 auto 20rpx; overflow: hidden; background: #e8f3ff; border-radius: 50%; }
+.guestProfileAvatar image { width: 132rpx; height: 132rpx; }
+.guestProfileSubtitle { margin-top: 10rpx; color: var(--muted); font-size: calc(var(--font, 30rpx) - 2rpx); }
+.guestLoginButton { display: flex; align-items: center; justify-content: center; gap: 14rpx; width: 100%; margin-top: 28rpx; padding: 22rpx; color: #fff; font-size: calc(var(--font, 30rpx) + 2rpx); border-radius: 60rpx; font-weight: 650; background: linear-gradient(100deg, #56b8ff 0%, #1687ff 52%, #0870ee 100%); }
+.guestLoginButton .wechatIcon { display: inline-grid; width: 44rpx; height: 44rpx; place-items: center; color: #1687ff; font-size: 28rpx; background: #fff; border-radius: 50%; }
+.guestPermission { margin-top: 18rpx; color: var(--muted); font-size: calc(var(--font, 30rpx) - 4rpx); }
+.guestAvailableTitle { color: var(--text); font-size: calc(var(--font, 30rpx) + 4rpx); font-weight: 700; }
+.guestFeature { min-height: 104rpx; margin-bottom: 16rpx; background: var(--card); }
+.guestFeature .profileName { flex: 1; }
+.guestFeature .itemTitle { font-size: calc(var(--font, 30rpx) + 2rpx); }
+.guestLock { margin-left: auto; color: #858b94; font-size: 32rpx; filter: grayscale(1); }

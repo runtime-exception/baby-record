@@ -2,6 +2,49 @@
 <view class="screen tabScreen">
   <view class="pageIntro"><view class="heading">我的</view><view class="subtitle">宝宝档案与设置</view></view>
   <button class="error" wx:if="{{error}}" bindtap="refresh">{{error}} · 点击重试</button>
+  <block wx:if="{{guest}}">
+    <view class="panel guestProfile">
+      <view class="guestProfileAvatar"><image src="/assets/welcome/guest-avatar.png" mode="aspectFit" aria-hidden="true" /></view>
+      <view class="title">游客模式</view>
+      <view class="guestProfileSubtitle">登录后管理宝宝档案、家庭成员和成长记录</view>
+      <button class="wechatButton guestLoginButton" bindtap="goLogin"><text class="wechatIcon" aria-hidden="true">💬</text><text>微信一键登录</text></button>
+      <view class="guestPermission">游客可浏览基础功能，登录后才能保存和同步数据</view>
+    </view>
+    <view class="sectionCaption profileCaption guestAvailableTitle">登录后可用</view>
+    <view class="panel profileItem guestFeature" aria-role="button" bindtap="openExpiry" hover-class="pressed">
+      <text class="profileIcon">⏰</text><view class="profileName"><view class="itemTitle">开封物品</view></view><text class="guestLock" aria-label="需要登录">🔒</text><text class="muted">›</text>
+    </view>
+    <view wx:for="{{config}}" wx:key="kind" class="panel profileItem guestFeature" data-kind="{{item.kind}}" bindtap="openConfig" hover-class="pressed">
+      <text class="profileIcon">{{item.icon}}</text><view class="profileName"><view class="itemTitle">{{item.label}}</view></view><text class="guestLock" aria-label="需要登录">🔒</text><text class="muted">›</text>
+    </view>
+    <view class="panel profileItem guestFeature" aria-role="button" bindtap="openVaccinations" hover-class="pressed">
+      <text class="profileIcon">💉</text><view class="profileName"><view class="itemTitle">疫苗接种</view></view><text class="guestLock" aria-label="需要登录">🔒</text><text class="muted">›</text>
+    </view>
+    <view class="panel profileItem guestFeature" aria-role="button" bindtap="openScheduledTasks" hover-class="pressed">
+      <text class="profileIcon">📅</text><view class="profileName"><view class="itemTitle">定时任务</view></view><text class="guestLock" aria-label="需要登录">🔒</text><text class="muted">›</text>
+    </view>
+    <view class="sectionCaption profileCaption">外观</view>
+    <view class="panel appearancePanel">
+      <view class="muted">界面主题</view>
+      <view class="segment appearanceSegment">
+        <button class="{{appearance.theme === 'ios' ? 'current' : ''}}" data-value="ios" bindtap="changeTheme">iOS</button>
+        <button class="{{appearance.theme === 'material' ? 'current' : ''}}" data-value="material" bindtap="changeTheme">Material</button>
+      </view>
+      <view class="field"><view class="muted">明暗模式</view><view class="segment appearanceSegment">
+        <button class="{{appearance.mode === 'light' ? 'current' : ''}}" data-value="light" bindtap="changeMode">浅色</button>
+        <button class="{{appearance.mode === 'dark' ? 'current' : ''}}" data-value="dark" bindtap="changeMode">深色</button>
+        <button class="{{appearance.mode === 'auto' ? 'current' : ''}}" data-value="auto" bindtap="changeMode">跟随系统</button>
+      </view></view>
+      <view class="row line"><text>老年人模式</text><switch checked="{{appearance.senior}}" color="#007aff" bindchange="senior" /></view>
+    </view>
+    <view class="panel"><view class="title">出生信息</view>
+      <view class="row line"><text>体重</text><text>—</text></view>
+      <view class="row line"><text>身高</text><text>—</text></view>
+      <view class="row line"><text>头围</text><text>—</text></view>
+      <view class="row line"><text>出生医院</text><text>—</text></view>
+      <view class="row line"><text>备注</text><text>—</text></view>
+    </view>
+  </block>
   <view class="empty" wx:elif="{{!baby}}">正在加载宝宝档案…</view>
   <block wx:if="{{baby}}">
     <view class="babyStack" style="padding-bottom: {{stackBottom}}rpx;">
@@ -85,7 +128,7 @@
       <view class="row line"><text>备注</text><text>{{baby.remark || '—'}}</text></view>
     </view>
   </block>
-  <button class="danger section logoutButton" bindtap="logout">退出登录</button>
+  <button wx:if="{{!guest}}" class="danger section logoutButton" bindtap="logout">退出登录</button>
   <view
     wx:if="{{switcherOpen}}"
     class="stackSwitcherBackdrop {{switcherExpanded ? 'visible' : ''}}"

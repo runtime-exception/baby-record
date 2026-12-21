@@ -15,6 +15,10 @@
       </picker>
     </view>
   </view>
+  <view wx:if="{{guest}}" class="panel center guestStats">
+    <view class="subtitle">游客模式暂无宝宝数据</view>
+    <view class="muted">登录后可查看喂养、睡眠和成长趋势</view>
+  </view>
   <view class="empty" wx:if="{{loading}}">加载中…</view>
   <button class="error" wx:if="{{error}}" bindtap="refresh">{{error}} · 点击重试</button>
   <view class="panel" wx:for="{{cards}}" wx:for-item="card" wx:key="key">

@@ -1,5 +1,7 @@
 .babyIntro { display: flex; align-items: center; gap: 22rpx; margin-bottom: 48rpx; min-height: 108rpx; }
 .babyIntro .avatar { width: 100rpx; height: 100rpx; border: 5rpx solid var(--card); background: #cfe8ff; }
+.guestAvatar { display: grid; place-items: center; box-sizing: border-box; flex: none; font-size: 52rpx; border: 5rpx solid var(--card); border-radius: 50%; }
+.guestIntro .subtitle { white-space: normal; }
 .avatarTrigger { position: relative; flex: none; overflow: hidden; border-radius: 50%; }
 .babyIdentity { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .babyHeading { display: flex; align-items: baseline; white-space: nowrap; }

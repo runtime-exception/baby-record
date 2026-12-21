@@ -2,7 +2,7 @@ import {
   VACCINATION_INTERVAL_UNITS, VACCINATION_CHECKLIST, vaccinationDetail, vaccinationDoseLabel, vaccinationDeleteMessage, vaccinationPlanDraft, vaccinationPlanChanges, adjustVaccinationCount,
   type VaccinationInput, type VaccinationInterval, type VaccinationPlan, type VaccinationTemplate,
 } from '@baby-record/shared';
-import { api, babyContext, explain, isCurrentBaby, report, selectBaby } from '../../lib/api';
+import { api, babyContext, explain, isCurrentBaby, isGuest, report, requireLogin, selectBaby } from '../../lib/api';
 import { applyAppearance, isDarkAppearance } from '../../lib/appearance';
 import { dateTime, dateString, timeString } from '../../lib/format';
 
@@ -36,7 +36,7 @@ Page({
     editId: 0, editTitle: '', editTime: '', today: '',
     checklist: VACCINATION_CHECKLIST, appointmentId: 0, appointmentTitle: '', editor: '', templateKey: '', templates: [] as VaccinationTemplate[], visibleTemplates: [] as VaccinationTemplate[],
     templateSearch: '', name: '', count: '1', date: '', intervals: [] as DraftInterval[], labels,
-    busy: false, loading: true, error: '', templateError: '',
+    busy: false, loading: true, error: '', templateError: '', guest: false,
   },
   version: 0,
   requestedAppointment: 0,
@@ -61,6 +61,12 @@ Page({
   async refresh(showLoading = false) {
     if (this.data.busy) return;
     const request = ++this.version;
+    const guest = isGuest();
+    this.setData({ guest });
+    if (guest) {
+      this.setData({ babyId: '', plans: [], visiblePlans: [], selected: null, loading: false, error: '' });
+      return;
+    }
     if (showLoading && !this.data.babyId) this.setData({ loading: true, error: '' });
     try {
       const { target, id } = this.data;
@@ -99,6 +105,7 @@ Page({
   all() { this.setData({ id: 0, target: ''}); this.showPlans(); },
   field(event: WxInput) { this.setData({ [String(event.currentTarget.dataset.key)]: event.detail.value }); },
   async add() {
+    if (isGuest()) return void requireLogin('/pages/vaccinations/index');
     if (!isCurrentBaby(this.data.babyId) || this.data.busy) return;
     this.setData({ editor: 'add', templateKey: '', templateSearch: '', name: '', count: '1', date: '', intervals: [] });
     await this.loadTemplates();

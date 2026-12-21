@@ -16,6 +16,11 @@
   </view>
   <view class="empty" wx:if="{{loading}}">加载中…</view>
   <button class="error" wx:elif="{{error}}" bindtap="refresh">{{error}} · 点击重试</button>
+  <view class="panel center guestHistory" wx:elif="{{guest}}">
+    <view class="title">游客浏览</view>
+    <view class="muted">登录后即可查看和管理宝宝的成长记录</view>
+    <button class="primary section" bindtap="openLogin">微信登录</button>
+  </view>
   <view class="empty" wx:elif="{{!filtered.length}}">{{selectedKinds.length ? '没有符合筛选条件的记录' : '暂无记录'}}</view>
   <view wx:else class="timeline">
     <view wx:for="{{filtered}}" wx:key="key" class="timelineRow {{item.kind}}">

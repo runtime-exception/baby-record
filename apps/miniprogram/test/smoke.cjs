@@ -72,7 +72,7 @@ test('onboarding offers binding below baby creation', (t) => {
   assert.ok(manifest.pages.includes('pages/family/index'));
   assert.ok(manifest.pages.includes('pages/baby/index'));
   const onboarding = readFileSync(join(root, 'pages/onboarding/index.wxml'), 'utf8');
-  assert.match(onboarding, /bindtap="add"[\s\S]*?创建宝宝档案[\s\S]*?bindtap="bindBaby"[\s\S]*?加入已有档案/);
+  assert.match(onboarding, /bindtap="add"[\s\S]*?创建宝宝档案[\s\S]*?bindtap="bindBaby"[\s\S]*?关联宝宝档案[\s\S]*?已有档案，申请访问权限/);
   const originalWx = global.wx;
   let target;
   global.wx = { ...originalWx, navigateTo: ({ url }) => { target = url; } };
@@ -1317,4 +1317,78 @@ test('vaccination dose count appends at the end and protects recorded or booked 
   assert.equal(page.data.planDraft.appointments[2].doseId, 12);
   for (let i = 0; i < 20; i++) step(1);
   assert.equal(page.data.planDraft.count, 20);
+});
+
+test('reading either document never opts in and only explicit consent enables WeChat login', async (t) => {
+  const page = loadPage('login');
+  const documents = [];
+  const lib = require('../dist/lib/api.js');
+  const original = global.wx;
+  global.wx = { ...original, showModal: ({ title }) => documents.push(title), showToast() {} };
+  t.after(() => { global.wx = original; });
+  const signIn = t.mock.method(lib, 'login', async () => {});
+  t.mock.method(lib, 'babyContext', async () => null);
+  const browse = t.mock.method(lib, 'enterGuest', () => {});
+  assert.equal(page.data.agreed, false);
+  page.showAgreement();
+  page.showPrivacy();
+  assert.deepEqual(documents, ['用户服务协议', '隐私政策']);
+  await page.submit();
+  assert.equal(signIn.mock.callCount(), 0);
+  page.guest();
+  assert.equal(browse.mock.callCount(), 1);
+  page.changeConsent({ detail: { value: ['agree'] } });
+  page.changeConsent({ detail: { value: [] } });
+  await page.submit();
+  assert.equal(signIn.mock.callCount(), 0);
+  page.changeConsent({ detail: { value: ['agree'] } });
+  assert.equal(signIn.mock.callCount(), 0);
+  await page.submit();
+  assert.equal(signIn.mock.callCount(), 1);
+  assert.equal(loadPage('login').data.agreed, false);
+});
+
+test('the login page offers guest browsing and guards guest actions with a login prompt', async (t) => {
+  const lib = require('../dist/lib/api.js');
+  const originalWx = global.wx;
+  const loginPage = loadPage('login');
+  const template = readFileSync(join(root, 'pages/login/index.wxml'), 'utf8');
+  assert.match(template, /微信一键登录/);
+  assert.match(template, /bindtap="guest"/);
+  assert.match(template, /游客浏览/);
+  assert.equal(typeof loginPage.guest, 'function');
+
+  lib.clearSession();
+  let modal;
+  let target;
+  global.wx = {
+    ...originalWx,
+    navigateTo: ({ url }) => { target = url; },
+    showModal: (options) => { modal = options; },
+    showToast: () => {},
+  };
+  t.after(() => {
+    global.wx = originalWx;
+    lib.clearSession();
+  });
+
+  lib.enterGuest();
+  assert.equal(lib.isGuest(), true);
+  assert.equal(lib.hasSession(), false);
+  assert.equal(navigation.at(-1), '/pages/home/index');
+
+  const redirects = navigation.length;
+  assert.equal(await lib.babyContext(), null);
+  assert.equal(navigation.length, redirects, 'guest pages must not be redirected back to login');
+
+  const pending = lib.api('/foods', 'POST', { name: 'guest' });
+  await assert.rejects(pending, /请先登录/);
+  assert.equal(modal.title, '需要登录');
+  modal.success({ confirm: false });
+  assert.equal(target, undefined, 'cancel keeps the guest on the current page');
+
+  assert.equal(lib.requireLogin('/pages/history/index'), false);
+  assert.equal(modal.title, '需要登录');
+  modal.success({ confirm: true });
+  assert.equal(target, '/pages/login/index?next=%2Fpages%2Fhistory%2Findex');
 });

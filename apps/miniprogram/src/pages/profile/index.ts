@@ -1,6 +1,6 @@
 import { applyAppearance, getAppearance, setAppearance, type ThemeMode, type UiTheme } from '../../lib/appearance';
 import { USER_ROLE_LABELS, GENDER_LABELS, type DashboardData, type MemberBaby } from '@baby-record/shared';
-import { api, avatarSource, babyContext, explain, isCurrentBaby, logout, report, revision, selectBaby, uploadAvatar } from '../../lib/api';
+import { api, avatarSource, babyContext, explain, isCurrentBaby, isGuest, logout, openLogin, report, requireLogin, revision, selectBaby, uploadAvatar } from '../../lib/api';
 import { avatarCover, prepareAvatar } from '../../lib/avatar';
 
 const config = [
@@ -149,6 +149,7 @@ Page({
     stackBottom: 0,
     stackCards: [] as StackCard[],
     error: '',
+    guest: false,
     config,
     switcherOpen: false,
     switcherExpanded: false,
@@ -215,7 +216,12 @@ Page({
   },
   async refresh() {
     const request = ++this.active;
-    this.setData({ error: '' });
+    const guest = isGuest();
+    this.setData({ guest, error: '' });
+    if (guest) {
+      this.setData({ baby: null, list: [], avatar: '', displayName: '', stackCards: [] });
+      return;
+    }
     try {
       const context = await babyContext();
       const baby = context?.baby;
@@ -379,14 +385,16 @@ Page({
     void this.refresh();
   },
   add() {
+    if (!requireLogin('/pages/profile/index')) return;
     this.closeSwitcher();
     wx.navigateTo({ url: '/pages/baby/index' });
   },
-  edit() { wx.navigateTo({ url: '/pages/baby/index?edit=1' }); },
+  edit() { if (requireLogin('/pages/profile/index')) wx.navigateTo({ url: '/pages/baby/index?edit=1' }); },
   members() { wx.navigateTo({ url: '/pages/members/index' }); },
   openScheduledTasks() { wx.navigateTo({ url: '/pages/scheduled-tasks/index' }); },
   openConfig(event: WxEvent) { wx.navigateTo({ url: '/pages/config/index?kind=' + event.currentTarget.dataset.kind }); },
   chooseAvatar() {
+    if (!requireLogin('/pages/profile/index')) return;
     const baby = this.data.baby;
     if (!baby?.membership.isAdmin || !isCurrentBaby(baby.id) || this.avatarPicking || this.data.avatarUploading || this.data.avatarEditor.open) return;
     const scope = revision();
@@ -523,5 +531,9 @@ Page({
     setAppearance({ senior: !this.data.appearance.senior });
     applyAppearance(this, 'tab');
   },
-  logout() { void logout().catch(report); },
+  goLogin() { openLogin('/pages/profile/index'); },
+  logout() {
+    if (this.data.guest) return this.goLogin();
+    void logout().catch(report);
+  },
 });

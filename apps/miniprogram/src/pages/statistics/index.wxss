@@ -14,3 +14,4 @@
 .chartError { margin-top: 16rpx; font-size: calc(var(--font, 30rpx) - 4rpx); }
 .chartError text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .chartError button { flex: none; }
+.guestStats { padding: 64rpx 30rpx; }

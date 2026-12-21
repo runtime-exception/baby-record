@@ -93,7 +93,7 @@
     </view>
   </block>
 </view>
-<view wx:if="{{babyId && !selected && !loading && !error}}" class="managementBar">
+<view wx:if="{{(babyId || guest) && !selected && !loading && !error}}" class="managementBar">
   <button class="primary" disabled="{{busy}}" bindtap="add">＋ 添加疫苗</button>
 </view>
 <view wx:if="{{editor === 'actions'}}" class="managementOverlay">

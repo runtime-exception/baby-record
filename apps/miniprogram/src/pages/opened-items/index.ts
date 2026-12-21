@@ -1,4 +1,4 @@
-import { api, babyContext, explain, isCurrentBaby, report, selectBaby } from '../../lib/api';
+import { api, babyContext, explain, isCurrentBaby, isGuest, report, requireLogin, selectBaby } from '../../lib/api';
 import { applyAppearance } from '../../lib/appearance';
 import { confirm, dateString, dateTime, timeString } from '../../lib/format';
 
@@ -31,7 +31,7 @@ Page({
   data: { babyId: '', target: '', babyName: '', templateId: '', items: [] as DisplayItem[],
     search: '', onlyUnexpired: false, visibleItems: [] as DisplayItem[],
     formOpen: false, editing: 0, name: '', date: '', time: '', today: '', life: '', unitIndex: 1, labels,
-    busy: false, loading: true, error: '' },
+    busy: false, loading: true, error: '', guest: false },
   refreshRevision: 0,
   timer: undefined as number | undefined,
   onLoad(query: { babyId?: string }) {
@@ -57,6 +57,12 @@ Page({
   back() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/index' }) }); },
   async refresh() {
     const version = ++this.refreshRevision;
+    const guest = isGuest();
+    this.setData({ guest });
+    if (guest) {
+      this.setData({ loading: false, error: '', babyId: '', items: [], visibleItems: [] });
+      return;
+    }
     try {
       const { target } = this.data;
       const context = await babyContext(true, undefined, target);
@@ -77,6 +83,7 @@ Page({
   },
   add() {
     const { babyId, busy } = this.data;
+    if (isGuest()) return void requireLogin('/pages/opened-items/index');
     if (!busy && babyId && isCurrentBaby(babyId)) this.resetEditor(true);
   },
   editor(event: WxEvent) {

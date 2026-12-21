@@ -1,7 +1,7 @@
 <page-meta page-style="{{appearanceStyle}}" />
 <view class="welcome startPage {{night ? 'night' : ''}}">
   <view class="detailHeader"><view class="heading">开始使用</view></view>
-  <image class="welcomeArt" src="/assets/welcome/baby.png" mode="aspectFit" aria-hidden="true" />
+  <image class="welcomeArt" src="/assets/welcome/baby.jpg" mode="aspectFit" aria-hidden="true" />
   <view class="slogan">陪伴宝宝的每一步成长</view>
   <button class="entryCard" hover-class="pressed" bindtap="add">
     <image src="/assets/welcome/create.png" aria-hidden="true" />
@@ -14,8 +14,8 @@
   <button class="entryCard" hover-class="pressed" bindtap="bindBaby">
     <image src="/assets/welcome/join.png" aria-hidden="true" />
     <view class="entryCopy">
-      <view class="entryTitle">加入已有档案</view>
-      <view class="entryNote">家人已创建档案，申请一起记录</view>
+      <view class="entryTitle">关联宝宝档案</view>
+      <view class="entryNote">已有档案，申请访问权限</view>
     </view>
     <view class="chevron"></view>
   </button>

@@ -1,7 +1,7 @@
 import { resolveVaccinationReminders, vaccinationReminders, type VaccinationPlan } from '@baby-record/shared';
 import { applyAppearance } from '../../lib/appearance';
 import { GENDER_LABELS, type DashboardData, type MemberBaby, getTempStatus } from '@baby-record/shared';
-import { api, avatarSource, babyContext, explain, selectBaby } from '../../lib/api';
+import { api, avatarSource, babyContext, explain, isGuest, requireLogin, selectBaby } from '../../lib/api';
 import { duration, timeString } from '../../lib/format';
 import { openRecord } from '../../lib/timeline';
 
@@ -83,7 +83,20 @@ function switcherStyle(avatar: WxRect, count: number) {
   ].join(';');
 }
 
-function dashboardCards(summary: DashboardData) {
+interface DashboardCard {
+  kind: string;
+  icon: string;
+  label: string;
+  value: string;
+  detail: string;
+  tone?: string;
+  advice?: string;
+  extra?: string;
+  status?: { text: string; tone: string } | null;
+  warning?: boolean;
+}
+
+function dashboardCards(summary: DashboardData): DashboardCard[] {
   const { feeding, diaper, sleep, wakePrediction, feedingSuggestion, latestTemperature } = summary;
   const sleepEnd = wakePrediction.lastWakeTime;
   const sleepWindow = wakePrediction.sleepWindowStart;
@@ -114,11 +127,18 @@ function dashboardCards(summary: DashboardData) {
   ];
 }
 
+const guestCards: DashboardCard[] = [
+  { kind: 'feeding', icon: '🍼', label: '距离上次喂养', value: '—', detail: '暂无喂养数据' },
+  { kind: 'diaper', icon: '🧷', label: '距离上次换纸尿裤', value: '—', detail: '暂无更换记录' },
+  { kind: 'sleep', icon: '😴', label: '距上次睡觉', value: '—', detail: '暂无睡眠记录' },
+  { kind: 'temperature', icon: '🌡️', label: '宝宝最新体温', value: '—', tone: 'unavailable', detail: '暂无体温记录' },
+];
+
 Page({
   data: {
     vaccineAlerts: vaccinationReminders([]),
-    baby: null as MemberBaby | null, avatar: '', quick: homeShortcuts, error: '', loading: true,
-    cards: [] as ReturnType<typeof dashboardCards>, summary: null as DashboardData | null,
+    baby: null as MemberBaby | null, avatar: '', quick: homeShortcuts, error: '', loading: true, guest: false,
+    cards: [] as DashboardCard[], summary: null as DashboardData | null,
     growth: '', introPadding: DEFAULT_INTRO_PADDING, allergyHeadline: '', showAllergy: false,
     list: [] as MemberBaby[], switcherOpen: false, switcherExpanded: false,
     switcherStyle: '', switchCards: [] as SwitchCard[],
@@ -146,7 +166,13 @@ Page({
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
   async refresh() {
     const request = ++this.active;
-    this.setData({ loading: true, error: '' });
+    const guest = isGuest();
+    this.setData({ guest, loading: !guest, error: '' });
+    if (guest) {
+      this.setData({ baby: null, avatar: '', list: [], summary: null, cards: guestCards, growth: '', allergyHeadline: '',
+        vaccineAlerts: vaccinationReminders([]), switcherOpen: false, switcherExpanded: false, switchCards: [] });
+      return;
+    }
     try {
       const context = await babyContext();
       const baby = context?.baby;
@@ -251,6 +277,7 @@ Page({
     });
   },
   addBaby() {
+    if (!requireLogin()) return;
     this.dismissSwitcher(() => wx.navigateTo({ url: '/pages/baby/index' }));
   },
   open(event: WxEvent) { openRecord(String(event.currentTarget.dataset.kind)); },

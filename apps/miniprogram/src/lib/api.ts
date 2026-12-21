@@ -6,12 +6,46 @@ type VaccinationLoginTarget = { babyId: string; planId: number };
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 const tokenKey = 'baby-record:wechat-session';
 const babyKey = 'baby-record:baby-id';
+const guestKey = 'baby-record:guest-mode';
 let token = String(wx.getStorageSync(tokenKey) ?? '');
 let babyId = String(wx.getStorageSync(babyKey) ?? '');
 let sessionRevision = 0;
 let scopeRevision = 0;
+let loginPrompting = false;
 
 export function currentBabyId() { return babyId; }
+export function hasSession() { return Boolean(token); }
+export function isGuest() { return !token && Boolean(wx.getStorageSync(guestKey)); }
+export function openLogin(next = '') {
+  const query = next ? '?next=' + encodeURIComponent(next) : '';
+  wx.navigateTo({ url: '/pages/login/index' + query });
+}
+export function requireLogin(next = '') {
+  if (hasSession()) return true;
+  if (loginPrompting) return false;
+  loginPrompting = true;
+  wx.showModal({
+    title: '需要登录',
+    content: '登录后才能添加、保存或修改宝宝数据',
+    confirmText: '去登录',
+    cancelText: '取消',
+    success(result) {
+      loginPrompting = false;
+      if (result.confirm) openLogin(next);
+    },
+    fail() { loginPrompting = false; },
+  });
+  return false;
+}
+export function enterGuest() {
+  token = '';
+  sessionRevision++;
+  scopeRevision++;
+  wx.removeStorageSync(tokenKey);
+  selectBaby('');
+  wx.setStorageSync(guestKey, true);
+  wx.reLaunch({ url: '/pages/home/index' });
+}
 export function revision() { return scopeRevision; }
 export function isCurrentBaby(id: string | number | null | undefined) {
   return String(id ?? '') === babyId;
@@ -31,6 +65,7 @@ export function clearSession() {
   sessionRevision++;
   scopeRevision++;
   wx.removeStorageSync(tokenKey);
+  wx.removeStorageSync(guestKey);
   selectBaby('');
 }
 
@@ -58,6 +93,10 @@ export function report(error: unknown) {
 }
 
 export function api<T>(path: string, method: Method = 'GET', data?: object, scope = babyId, expiryBaby?: string, vaccination?: VaccinationLoginTarget): Promise<T> {
+  if (!token && method !== 'GET' && !path.startsWith('/auth/')) {
+    requireLogin();
+    return Promise.reject(new Error('请先登录'));
+  }
   const session = sessionRevision;
   const selected = scopeRevision;
   return new Promise((resolve, reject) => wx.request<ApiResponse<T>>({
@@ -87,6 +126,7 @@ export async function login() {
   clearSession();
   token = result.token;
   wx.setStorageSync(tokenKey, token);
+  wx.removeStorageSync(guestKey);
 }
 
 function expiryLoginQuery(id?: string) {
@@ -100,7 +140,9 @@ function vaccinationLoginQuery(target?: VaccinationLoginTarget) {
 
 export async function babyContext(requireBaby = true, loginScene?: string, expiryBaby?: string, vaccination?: VaccinationLoginTarget) {
   if (!token) {
-    wx.reLaunch({ url: '/pages/login/index' + (loginScene ? '?scene=' + encodeURIComponent(loginScene) : vaccinationLoginQuery(vaccination) || expiryLoginQuery(expiryBaby)) });
+    if (!isGuest()) {
+      wx.reLaunch({ url: '/pages/login/index' + (loginScene ? '?scene=' + encodeURIComponent(loginScene) : vaccinationLoginQuery(vaccination) || expiryLoginQuery(expiryBaby)) });
+    }
     return null;
   }
   const list = await api<MemberBaby[]>('/babies', 'GET', undefined, babyId, expiryBaby, vaccination);

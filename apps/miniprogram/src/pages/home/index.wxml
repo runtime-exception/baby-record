@@ -2,6 +2,33 @@
 <view class="screen tabScreen">
   <view wx:if="{{loading && !baby}}" class="empty">加载中…</view>
   <button wx:if="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</button>
+  <block wx:if="{{guest}}">
+    <view class="babyIntro guestIntro" style="padding-right: {{introPadding}};">
+      <view class="avatar guestAvatar">👶</view>
+      <view class="babyIdentity">
+        <view class="heading babyHeading"><text class="babyHeadingName">游客浏览</text></view>
+        <view class="subtitle">登录后创建宝宝档案，记录每一天</view>
+      </view>
+    </view>
+    <view wx:for="{{cards}}" wx:key="kind" class="panel dashboardCard {{item.kind}}">
+      <view class="row dashboardCardHeader">
+        <view class="muted"><text class="dashboardIcon">{{item.icon}}</text>{{item.label}}</view>
+        <button class="textAction" data-kind="{{item.kind}}" bindtap="open">记录</button>
+      </view>
+      <view class="dashboardValue {{item.tone}}">{{item.value}}</view>
+      <view class="caption">{{item.detail}}</view>
+    </view>
+    <view class="sectionCaption quickCaption">快捷操作</view>
+    <view class="panel shortcuts homeShortcuts">
+      <button wx:for="{{quick}}" wx:key="kind" data-kind="{{item.kind}}" bindtap="open">
+        <text class="shortcutIcon {{item.kind}}">{{item.icon}}</text>{{item.label}}
+      </button>
+    </view>
+    <button class="panel homeLink" bindtap="history" hover-class="pressed">
+      <text class="linkIcon">📋</text><view class="linkBody"><view class="linkTitle">历史记录</view><view class="caption">登录后查看每天喂养 / 睡眠 / 护理时间轴</view></view>
+      <text class="linkChevron">›</text>
+    </button>
+  </block>
   <block wx:if="{{baby}}">
     <view class="babyIntro" style="padding-right: {{introPadding}};">
       <view class="avatarTrigger" bindtap="openSwitcher" hover-class="pressed" aria-role="button" aria-label="切换宝宝">

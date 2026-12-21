@@ -1,4 +1,4 @@
-import { api, babyContext, explain, isCurrentBaby } from '../../lib/api';
+import { api, babyContext, explain, isCurrentBaby, isGuest, requireLogin } from '../../lib/api';
 import { applyAppearance } from '../../lib/appearance';
 import { ScheduledTask, taskKinds } from '../../lib/scheduled-tasks';
 
@@ -12,7 +12,7 @@ function filterTasks(tasks: TaskRow[], search: string, onlyActive: boolean) {
 
 Page({
   data: {
-    babyId: '', babyName: '', loading: true, error: '', search: '', onlyActive: false,
+    babyId: '', babyName: '', loading: true, error: '', search: '', onlyActive: false, guest: false,
     tasks: [] as TaskRow[], visibleTasks: [] as TaskRow[], formOpen: false, editingTask: null as ScheduledTask | null,
   },
   refreshRevision: 0,
@@ -22,6 +22,12 @@ Page({
   back() { wx.navigateBack(); },
   async refresh() {
     const version = ++this.refreshRevision;
+    const guest = isGuest();
+    this.setData({ guest, loading: !guest });
+    if (guest) {
+      this.setData({ babyId: '', tasks: [], visibleTasks: [], error: '' });
+      return;
+    }
     this.setData({ loading: true, error: '' });
     try {
       const baby = (await babyContext())?.baby;
@@ -50,6 +56,7 @@ Page({
   },
   add() {
     const { babyId } = this.data;
+    if (isGuest()) return void requireLogin('/pages/scheduled-tasks/index');
     if (babyId && isCurrentBaby(babyId)) this.setData({ formOpen: true, editingTask: null });
   },
   tapTask(event: WxEvent) {

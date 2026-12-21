@@ -1,6 +1,6 @@
 import { applyAppearance } from '../../lib/appearance';
 import { EXERCISE_UNITS } from '@baby-record/shared';
-import { api, babyContext, explain, isCurrentBaby, report } from '../../lib/api';
+import { api, babyContext, explain, isCurrentBaby, isGuest, report, requireLogin } from '../../lib/api';
 import { confirm } from '../../lib/format';
 
 interface ConfigItem { id: number; name: string; emoji?: string | null; defaultAmount?: string | null; defaultUnit?: string | null; isActive: boolean }
@@ -16,7 +16,7 @@ const emojis: Record<string, string[]> = {
 Page({
   onShow() { applyAppearance(this, 'detail'); },
   data: { babyId: '', kind: '', title: '', label: '', search: '', items: [] as ConfigItem[], visibleItems: [] as ConfigItem[], formOpen: false, editing: 0, customIcon: false, name: '', emoji: '', defaultAmount: '', defaultUnit: '',
-    unitOptions, unitIndex: 0, emojiOptions: [] as string[], busy: false, onlyActive: false, error: '' },
+    unitOptions, unitIndex: 0, emojiOptions: [] as string[], busy: false, onlyActive: false, error: '', guest: false },
   back() { wx.navigateBack(); },
   async onLoad(query: { kind?: string }) {
     const kind = query.kind ?? '';
@@ -27,6 +27,12 @@ Page({
   },
   async onPullDownRefresh() { try { await this.refresh(); } finally { wx.stopPullDownRefresh(); } },
   async refresh() {
+    const guest = isGuest();
+    this.setData({ guest });
+    if (guest) {
+      this.setData({ babyId: '', items: [], visibleItems: [], error: '' });
+      return;
+    }
     try {
       const baby = (await babyContext())?.baby;
       if (!baby || !this.data.kind) return;
@@ -39,6 +45,7 @@ Page({
   },
   add() {
     const { babyId, busy } = this.data;
+    if (isGuest()) return void requireLogin('/pages/config/index?kind=' + this.data.kind);
     if (!busy && babyId && isCurrentBaby(babyId)) this.resetEditor(true);
   },
   edit(event: WxEvent) {
