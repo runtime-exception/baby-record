@@ -14,8 +14,8 @@
   <button class="entryCard" hover-class="pressed" bindtap="bindBaby">
     <image src="/assets/welcome/join.png" aria-hidden="true" />
     <view class="entryCopy">
-      <view class="entryTitle">加入已有档案</view>
-      <view class="entryNote">家人已创建档案，申请一起记录</view>
+      <view class="entryTitle">关联宝宝档案</view>
+      <view class="entryNote">已有宝宝档案，申请访问权限</view>
     </view>
     <view class="chevron"></view>
   </button>

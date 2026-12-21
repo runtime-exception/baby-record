@@ -72,7 +72,7 @@ test('onboarding offers binding below baby creation', (t) => {
   assert.ok(manifest.pages.includes('pages/family/index'));
   assert.ok(manifest.pages.includes('pages/baby/index'));
   const onboarding = readFileSync(join(root, 'pages/onboarding/index.wxml'), 'utf8');
-  assert.match(onboarding, /bindtap="add"[\s\S]*?创建宝宝档案[\s\S]*?bindtap="bindBaby"[\s\S]*?加入已有档案/);
+  assert.match(onboarding, /bindtap="add"[\s\S]*?创建宝宝档案[\s\S]*?bindtap="bindBaby"[\s\S]*?关联宝宝档案/);
   const originalWx = global.wx;
   let target;
   global.wx = { ...originalWx, navigateTo: ({ url }) => { target = url; } };
@@ -172,7 +172,7 @@ test('binding validates the ID and relationship, then submits one application an
   await saving;
   assert.equal(page.data.applications[0].label, '等待审批');
   assert.equal(page.data.busy, false);
-  assert.ok(notices.includes('申请已提交'));
+  assert.ok(notices.includes('访问申请已提交'));
 });
 
 test('record filtering applies multiple categories only on confirmation and can return to all records', () => {
