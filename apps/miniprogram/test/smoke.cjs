@@ -175,7 +175,7 @@ test('binding validates the ID and relationship, then submits one application an
   assert.ok(notices.includes('申请已提交'));
 });
 
-test('family cards map six portraits, count approved members and confirm removal', async (t) => {
+test('family cards map six portraits and confirm removal', async (t) => {
   const page = loadPage('members');
   const lib = require('../dist/lib/api.js');
   const baby = { id: 'sample', nickname: '麦麦', age: { years: 1, months: 2 }, membership: { isAdmin: true } };
@@ -193,7 +193,6 @@ test('family cards map six portraits, count approved members and confirm removal
   t.mock.method(require('../dist/lib/format.js'), 'confirm', async () => accepted);
   await page.refresh();
   assert.equal(page.data.age, '1岁2个月');
-  assert.equal(page.data.count, 5);
   assert.deepEqual(page.data.members.map(row => row.title), ['爸爸', '妈妈', '爷爷', '奶奶', '姥姥', '姥爷']);
   const portraits = new Set(page.data.members.map(row => row.avatar));
   assert.equal(portraits.size, 6);

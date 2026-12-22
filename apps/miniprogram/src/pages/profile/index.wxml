@@ -87,7 +87,7 @@
     <view class="panel profileItem">
       <image class="profileIcon familyRoleAvatar" src="/assets/members/{{baby.membership.role}}.png" mode="aspectFit" aria-hidden="true" />
       <view class="profileName"><view class="itemTitle">{{baby.membership.name}}</view><view class="muted">{{roleCaption}}</view></view>
-      <button class="textAction" bindtap="members">家庭成员 ›</button>
+      <button class="textAction" bindtap="members">授权管理 ›</button>
     </view>
     <view class="sectionCaption profileCaption">记录配置</view>
     <view class="panel profileItem" aria-role="button" bindtap="openExpiry" hover-class="pressed">

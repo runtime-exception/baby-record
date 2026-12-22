@@ -15,7 +15,7 @@ function memberRow(item: FamilyMember) {
 }
 
 Page({
-  data: { babyId: '', babyName: '', age: '', count: 0, admin: false, members: [] as ReturnType<typeof memberRow>[],
+  data: { babyId: '', babyName: '', age: '', admin: false, members: [] as ReturnType<typeof memberRow>[],
     busy: false, dark: false, loading: true, error: '' },
   revision: 0,
   onShow() { applyAppearance(this, 'detail'); this.setData({ dark: isDarkAppearance() }); void this.refresh(); },
@@ -35,7 +35,6 @@ Page({
         babyId: baby.id,
         babyName: baby.nickname || baby.name,
         age: (years ? years + '岁' : '') + (months ? months + '个月' : '') || (days ? days + '天' : '出生当天'),
-        count: members.filter(item => item.status === 'APPROVED').length,
         admin: baby.membership.isAdmin,
         members: members.map(memberRow),
       });
